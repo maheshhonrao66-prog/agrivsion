@@ -1,0 +1,277 @@
+"""
+AgriVision AI v3.0 — Comprehensive Analytical Engines Unit & Integration Tests
+Validates all 7 analytical modules:
+1. Crop Recommendation (Champion Calibrated Random Forest with OOD rejection)
+2. STCR Fertilizer Advisor (Elemental Stoichiometry & Yield Plateau Safety)
+3. Yield Prediction (Champion CatBoost with Conformal Heteroscedastic Intervals)
+4. Harvest Prediction (Double-bounded GDD Phenology & Uncertainty Windows)
+5. Disease Detection (PyTorch EfficientNet-B0 & Foliage Mask Gate)
+6. Pest Detection (Multi-scale Detection with NMS & ETL Guidelines)
+7. Weed Segmentation (Excess Green Multi-Spectral Index & Safety Guardrails)
+"""
+
+import pytest
+import os
+import sys
+import io
+import numpy as np
+from PIL import Image
+
+# Ensure ml-service root is on sys.path
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from app.services.crop_recommender import crop_recommender_service
+from app.services.fertilizer_advisor import fertilizer_advisor_service
+from app.services.yield_predictor import yield_predictor_service
+from app.services.harvest_predictor import harvest_predictor_service
+from app.services.disease_detector import disease_detector_service
+from app.services.pest_detector import pest_detector_service
+from app.services.weed_detector import weed_detector_service
+from app.main import health_check
+
+def test_health_reports_operational_status():
+    health = health_check()
+    assert health['status'] == 'healthy'
+    assert health['service'] == 'AgriVision ML Service'
+    assert 'models_status' in health
+
+# --- Helpers for Vision Testing ---
+def create_test_leaf_image(color=(34, 139, 34), size=(224, 224), with_lesion=True) -> bytes:
+    """Generates an in-memory realistic test leaf image with green chlorophyll background and optional necrotic spot."""
+    img = Image.new('RGB', size, color=color)
+    pixels = np.array(img)
+    # Add natural leaf texture noise
+    noise = np.random.randint(-15, 15, pixels.shape)
+    pixels = np.clip(pixels + noise, 0, 255).astype(np.uint8)
+    
+    if with_lesion:
+        # Add brownish necrotic lesion
+        cy, cx = size[1] // 2, size[0] // 2
+        r = 30
+        for y in range(cy - r, cy + r):
+            for x in range(cx - r, cx + r):
+                if (y - cy)**2 + (x - cx)**2 < r**2:
+                    pixels[y, x] = [139, 69, 19] # Dark brown necrotic
+
+    out_img = Image.fromarray(pixels)
+    buf = io.BytesIO()
+    out_img.save(buf, format='JPEG')
+    return buf.getvalue()
+
+def create_non_leaf_image(size=(224, 224)) -> bytes:
+    """Generates a non-leaf gray/blue background to test OOD rejection."""
+    img = Image.new('RGB', size, color=(128, 128, 160))
+    buf = io.BytesIO()
+    img.save(buf, format='JPEG')
+    return buf.getvalue()
+
+# --- Module 1: Crop Recommender Tests ---
+class TestCropRecommender:
+    def test_valid_crop_recommendation(self):
+        res = crop_recommender_service.predict(
+            nitrogen=85.0, phosphorus=45.0, potassium=40.0,
+            temperature=24.0, humidity=82.0, ph=6.2, rainfall=220.0
+        )
+        assert res['status'] == 'ANALYSIS_COMPLETE'
+        assert 'top_crop' in res
+        assert res['topCropConfidence'] > 0.0
+        assert len(res['recommendations']) >= 3
+        top_crops = [r['crop'].lower() for r in res['recommendations'][:3]]
+        assert any('rice' in c for c in top_crops) or any('jute' in c for c in top_crops)
+
+    def test_ood_temperature_rejection(self):
+        res = crop_recommender_service.predict(
+            nitrogen=50.0, phosphorus=50.0, potassium=50.0,
+            temperature=85.0, humidity=50.0, ph=6.5, rainfall=100.0
+        )
+        assert res['status'] == 'UNSUPPORTED_INPUT'
+        assert 'outside plausible agricultural limits' in res['error']
+
+    def test_ood_ph_rejection(self):
+        res = crop_recommender_service.predict(
+            nitrogen=50.0, phosphorus=50.0, potassium=50.0,
+            temperature=25.0, humidity=50.0, ph=1.2, rainfall=100.0
+        )
+        assert res['status'] == 'UNSUPPORTED_INPUT'
+        assert 'outside plausible agricultural limits' in res['error']
+
+# --- Module 2: STCR Fertilizer Advisor Tests ---
+class TestFertilizerAdvisor:
+    def test_stcr_mass_balance_rice(self):
+        res = fertilizer_advisor_service.advise(
+            crop_name="rice",
+            growth_stage="sowing",
+            target_yield=22.0,
+            farm_area_acres=5.0,
+            soil_n=220.0,
+            soil_p=20.0,
+            soil_k=200.0,
+            soil_ph=6.5
+        )
+        assert res['status'] == 'ANALYSIS_COMPLETE'
+        rec = res['fertilizer_recommendation']
+        assert rec['urea_bags_50kg'] > 0
+        assert rec['dap_bags_50kg'] > 0
+        assert rec['mop_bags_50kg'] > 0
+        stage = rec['stage_application']
+        assert stage['current_dose_dap_kg'] == rec['dap_kg']
+        assert stage['current_dose_urea_kg'] > 0
+
+    def test_stcr_kg_per_acre_normalization(self):
+        res = fertilizer_advisor_service.advise(
+            crop_name="tomato",
+            growth_stage="vegetative",
+            target_yield=15000.0,
+            farm_area_acres=2.0,
+            soil_n=240.0,
+            soil_p=25.0,
+            soil_k=220.0,
+            soil_ph=6.6
+        )
+        assert res['status'] == 'ANALYSIS_COMPLETE'
+        assert res['target_yield_q_per_acre'] == 150.0
+        assert res['target_yield_kg_per_acre'] == 15000.0
+
+    def test_invalid_area_rejection(self):
+        res = fertilizer_advisor_service.advise(
+            crop_name="wheat",
+            growth_stage="sowing",
+            target_yield=20.0,
+            farm_area_acres=-2.0
+        )
+        assert res['status'] == 'UNSUPPORTED_INPUT'
+        assert 'Invalid farm area' in res['error']
+
+    def test_missing_soil_test_values_are_not_defaulted(self):
+        res = fertilizer_advisor_service.advise(
+            crop_name="wheat", growth_stage="sowing", target_yield=20.0,
+            farm_area_acres=2.0
+        )
+        assert res['status'] == 'INSUFFICIENT_DATA'
+        assert 'soil_n' in res['error'] and 'soil_ph' in res['error']
+
+    def test_extreme_acidic_ph_amendment(self):
+        res = fertilizer_advisor_service.advise(
+            crop_name="maize",
+            growth_stage="sowing",
+            target_yield=25.0,
+            farm_area_acres=3.0,
+            soil_n=220.0,
+            soil_p=20.0,
+            soil_k=200.0,
+            soil_ph=4.8
+        )
+        assert res['status'] == 'ANALYSIS_COMPLETE'
+        micros = res['fertilizer_recommendation']['micronutrients']
+        assert any('Lime' in m for m in micros)
+
+# --- Module 3: Yield Predictor Tests ---
+class TestYieldPredictor:
+    def test_valid_yield_prediction(self):
+        res = yield_predictor_service.predict(
+            crop_name="wheat",
+            area_acres=5.0,
+            soil_type="Alluvial",
+            irrigation_type="Drip",
+            rainfall_mm=280.0,
+            temp_c=22.0,
+            n_applied=110.0,
+            p_applied=55.0,
+            k_applied=40.0
+        )
+        assert res['status'] == 'ANALYSIS_COMPLETE'
+        assert res['predicted_yield_kg_per_acre'] > 500.0
+        assert res['lower_bound'] < res['predicted_yield_kg_per_acre']
+        assert res['upper_bound'] > res['predicted_yield_kg_per_acre']
+        assert res['total_projected_production_kg'] == round(res['predicted_yield_kg_per_acre'] * 5.0, 1)
+
+    def test_yield_invalid_input_rejection(self):
+        res = yield_predictor_service.predict(
+            crop_name="wheat",
+            area_acres=-5.0,
+            soil_type="Alluvial",
+            irrigation_type="Drip",
+            rainfall_mm=280.0,
+            temp_c=22.0,
+            n_applied=110.0,
+            p_applied=55.0,
+            k_applied=40.0
+        )
+        assert res['status'] == 'UNSUPPORTED_INPUT'
+        assert 'Invalid area' in res['error']
+
+# --- Module 4: Harvest Predictor Tests ---
+class TestHarvestPredictor:
+    def test_valid_harvest_prediction(self):
+        res = harvest_predictor_service.predict(
+            crop_name="wheat",
+            crop_variety="Standard",
+            sowing_date="2026-10-01",
+            current_temp_c=25.0,
+            seven_day_gdd_rate=80.0
+        )
+        assert res['status'] == 'ANALYSIS_COMPLETE'
+        assert res['target_gdd'] > 1000
+        assert res['accumulated_gdd'] >= 0
+        assert res['remaining_days'] > 0
+        assert 'start_date' in res['maturity_window']
+        assert 'end_date' in res['maturity_window']
+
+    def test_future_sowing_date_rejection(self):
+        res = harvest_predictor_service.predict(
+            crop_name="wheat",
+            crop_variety="Standard",
+            sowing_date="2027-10-01", # >1 year in future
+            current_temp_c=25.0
+        )
+        assert res['status'] == 'UNSUPPORTED_INPUT'
+        assert 'in the future' in res['error']
+
+# --- Module 5: Disease Detector Tests ---
+class TestDiseaseDetector:
+    def test_model_loaded_and_ready(self):
+        assert hasattr(disease_detector_service, 'model')
+        assert os.path.exists(disease_detector_service.meta_path)
+
+    def test_leaf_disease_detection(self):
+        leaf_bytes = create_test_leaf_image(color=(34, 139, 34), with_lesion=True)
+        res = disease_detector_service.detect(leaf_bytes)
+        assert res['status'] == 'ANALYSIS_COMPLETE'
+        assert res['is_valid_leaf'] is True
+        assert 'detected_disease' in res
+        assert res['confidence'] > 0.5
+
+    def test_non_leaf_image_rejection(self):
+        non_leaf_bytes = create_non_leaf_image()
+        res = disease_detector_service.detect(non_leaf_bytes)
+        assert res['status'] == 'UNSUPPORTED_INPUT'
+        assert res['is_valid_leaf'] is False
+
+# --- Module 6: Pest Detector Tests ---
+class TestPestDetector:
+    def test_checkpoint_and_classes(self):
+        assert os.path.exists(pest_detector_service.checkpoint_path)
+        assert len(pest_detector_service.classes) >= 12
+
+    def test_pest_detection_pipeline(self):
+        leaf_bytes = create_test_leaf_image(color=(40, 140, 40), with_lesion=True)
+        res = pest_detector_service.detect(leaf_bytes)
+        assert res['status'] == 'ANALYSIS_COMPLETE'
+        assert 'pest_count' in res
+        assert 'severity' in res
+        assert 'etl_status' in res
+
+# --- Module 7: Weed Detector Tests ---
+class TestWeedDetector:
+    def test_weed_segmentation_pipeline(self):
+        leaf_bytes = create_test_leaf_image(color=(45, 145, 45), with_lesion=False)
+        res = weed_detector_service.detect(leaf_bytes)
+        assert res['status'] == 'ANALYSIS_COMPLETE'
+        assert 'weed_coverage_pct' in res
+        assert 'density_level' in res
+        assert 'herbicide_prescription' in res
+        assert 'safety_guardrail' in res
+
+if __name__ == '__main__':
+    pytest.main(['-v', __file__])
+

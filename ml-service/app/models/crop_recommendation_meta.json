@@ -1,0 +1,152 @@
+{
+  "model_name": "AgriVision Crop Recommender v3.0 (RandomForest_Baseline)",
+  "version": "3.0.0",
+  "champion_architecture": "RandomForest_Baseline",
+  "algorithm": "Calibrated RandomForest_Baseline with Sigmoid Probability Calibration",
+  "supported_crops": [
+    "apple",
+    "banana",
+    "blackgram",
+    "chickpea",
+    "coconut",
+    "coffee",
+    "cotton",
+    "grapes",
+    "jute",
+    "kidneybeans",
+    "lentil",
+    "maize",
+    "mango",
+    "mothbeans",
+    "mungbean",
+    "muskmelon",
+    "orange",
+    "papaya",
+    "pigeonpeas",
+    "pomegranate",
+    "rice",
+    "watermelon"
+  ],
+  "classes_count": 22,
+  "features": [
+    "N",
+    "P",
+    "K",
+    "temperature",
+    "humidity",
+    "ph",
+    "rainfall",
+    "N_to_P",
+    "N_to_K",
+    "P_to_K",
+    "NPK_total",
+    "VPD",
+    "ph_dev",
+    "moisture_index"
+  ],
+  "ood_physical_bounds": {
+    "N": {
+      "min": 0.0,
+      "max": 173.88
+    },
+    "P": {
+      "min": 0.0,
+      "max": 179.89
+    },
+    "K": {
+      "min": 0.0,
+      "max": 256.14
+    },
+    "temperature": {
+      "min": 0.19,
+      "max": 52.12
+    },
+    "humidity": {
+      "min": 0.0,
+      "max": 120.86
+    },
+    "ph": {
+      "min": 2.1,
+      "max": 10.75
+    },
+    "rainfall": {
+      "min": 0.0,
+      "max": 368.49
+    }
+  },
+  "evaluation_metrics": {
+    "test_accuracy": 0.9966,
+    "test_macro_f1": 0.9966,
+    "test_macro_precision": 0.9967,
+    "test_macro_recall": 0.9966,
+    "top1_accuracy": 0.9966,
+    "top3_accuracy": 1.0,
+    "log_loss": 0.0405,
+    "cv_mean_accuracy": 0.994
+  },
+  "benchmark_comparison": {
+    "RandomForest_Baseline": {
+      "cv_mean_accuracy": 0.994,
+      "cv_mean_f1_macro": 0.994,
+      "test_accuracy": 0.9966,
+      "test_macro_f1": 0.9966,
+      "test_macro_precision": 0.9967,
+      "test_macro_recall": 0.9966,
+      "top1_accuracy": 0.9966,
+      "top3_accuracy": 1.0,
+      "log_loss": 0.0405,
+      "training_time_sec": 4.52
+    },
+    "XGBoost": {
+      "cv_mean_accuracy": 0.9909,
+      "cv_mean_f1_macro": 0.9909,
+      "test_accuracy": 0.9875,
+      "test_macro_f1": 0.9875,
+      "test_macro_precision": 0.9879,
+      "test_macro_recall": 0.9875,
+      "top1_accuracy": 0.9875,
+      "top3_accuracy": 0.9966,
+      "log_loss": 0.0824,
+      "training_time_sec": 5.01
+    },
+    "CatBoost": {
+      "cv_mean_accuracy": 0.9923,
+      "cv_mean_f1_macro": 0.9923,
+      "test_accuracy": 0.9909,
+      "test_macro_f1": 0.9909,
+      "test_macro_precision": 0.9913,
+      "test_macro_recall": 0.9909,
+      "top1_accuracy": 0.9909,
+      "top3_accuracy": 1.0,
+      "log_loss": 0.0501,
+      "training_time_sec": 48.34
+    }
+  },
+  "per_class_recall": {
+    "apple": 1.0,
+    "banana": 1.0,
+    "blackgram": 0.975,
+    "chickpea": 1.0,
+    "coconut": 1.0,
+    "coffee": 1.0,
+    "cotton": 1.0,
+    "grapes": 1.0,
+    "jute": 1.0,
+    "kidneybeans": 1.0,
+    "lentil": 0.975,
+    "maize": 1.0,
+    "mango": 1.0,
+    "mothbeans": 1.0,
+    "mungbean": 1.0,
+    "muskmelon": 1.0,
+    "orange": 1.0,
+    "papaya": 1.0,
+    "pigeonpeas": 1.0,
+    "pomegranate": 1.0,
+    "rice": 0.975,
+    "watermelon": 1.0
+  },
+  "training_date": "2026-10-18T14:26:49Z",
+  "artifact_file": "crop_recommendation_rf.joblib",
+  "label_encoder_file": "crop_label_encoder.joblib"
+}

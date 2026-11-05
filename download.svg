@@ -1,0 +1,213 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3608.0209999999993 1512.6000000000001" width="3608.0209999999993" height="1512.6000000000001" style="--bg:#1F1F1F;--fg:#CCCCCC;--line:#CCCCCC;--accent:#0078D4;--muted:#CCCCCCCC;--surface:#181818;--border:#CCCCCC;background:var(--bg)">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap');
+  text { font-family: 'Inter', system-ui, sans-serif; }
+  svg {
+    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */
+    --_text:          var(--fg);
+    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));
+    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));
+    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));
+    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));
+    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));
+    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));
+    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));
+    --_group-fill:    var(--bg);
+    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));
+    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));
+    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));
+  }
+</style>
+<defs>
+  <marker id="arrowhead" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
+    <polygon points="0 0, 8 2.5, 0 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+  <marker id="arrowhead-start" markerWidth="8" markerHeight="5" refX="1" refY="2.5" orient="auto-start-reverse">
+    <polygon points="8 0, 0 2.5, 8 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+</defs>
+<g class="subgraph" data-id="TIER1" data-label="TIER 1: PRESENTATION LAYER (Port 8080)">
+  <rect x="725.4912499999999" y="40" width="279.207" height="402.30000000000007" rx="0" ry="0" fill="var(--_group-fill)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <rect x="725.4912499999999" y="40" width="279.207" height="28" rx="0" ry="0" fill="var(--_group-hdr)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <text x="737.4912499999999" y="54" font-size="12" font-weight="600" fill="var(--_text-sec)" dy="4.199999999999999">TIER 1: PRESENTATION LAYER (Port 8080)</text>
+</g>
+<g class="subgraph" data-id="TIER2" data-label="TIER 2: API GATEWAY &amp; ORCHESTRATION LAYER (Port 5000)">
+  <rect x="714.7467499999999" y="570.6000000000001" width="1056.2289999999998" height="504.1" rx="0" ry="0" fill="var(--_group-fill)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <rect x="714.7467499999999" y="570.6000000000001" width="1056.2289999999998" height="28" rx="0" ry="0" fill="var(--_group-hdr)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <text x="726.7467499999999" y="584.6000000000001" font-size="12" font-weight="600" fill="var(--_text-sec)" dy="4.199999999999999">TIER 2: API GATEWAY &amp; ORCHESTRATION LAYER (Port 5000)</text>
+</g>
+<g class="subgraph" data-id="TIER3" data-label="TIER 3: ANALYTICAL ML MICROSERVICE (Port 8000)">
+  <rect x="1180.6829999999998" y="1179.0000000000002" width="2387.3379999999997" height="293.6" rx="0" ry="0" fill="var(--_group-fill)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <rect x="1180.6829999999998" y="1179.0000000000002" width="2387.3379999999997" height="28" rx="0" ry="0" fill="var(--_group-hdr)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <text x="1192.6829999999998" y="1193.0000000000002" font-size="12" font-weight="600" fill="var(--_text-sec)" dy="4.199999999999999">TIER 3: ANALYTICAL ML MICROSERVICE (Port 8000)</text>
+<g class="subgraph" data-id="ENGINES" data-label="8 Specialized Agronomic AI / ML Engines">
+  <rect x="1196.6829999999998" y="1342.8000000000002" width="2355.3379999999997" height="113.80000000000001" rx="0" ry="0" fill="var(--_group-fill)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <rect x="1196.6829999999998" y="1342.8000000000002" width="2355.3379999999997" height="28" rx="0" ry="0" fill="var(--_group-hdr)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <text x="1208.6829999999998" y="1356.8000000000002" font-size="12" font-weight="600" fill="var(--_text-sec)" dy="4.199999999999999">8 Specialized Agronomic AI / ML Engines</text>
+</g>
+</g>
+<g class="subgraph" data-id="EXTERNAL" data-label="EXTERNAL SERVICES &amp; DATA PERSISTENCE">
+  <rect x="40" y="1203" width="1112.6829999999998" height="127.80000000000001" rx="0" ry="0" fill="var(--_group-fill)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <rect x="40" y="1203" width="1112.6829999999998" height="28" rx="0" ry="0" fill="var(--_group-hdr)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <text x="52" y="1217" font-size="12" font-weight="600" fill="var(--_text-sec)" dy="4.199999999999999">EXTERNAL SERVICES &amp; DATA PERSISTENCE</text>
+</g>
+<polyline class="edge" data-from="UI_VIEWS" data-to="GW_SERVER" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="HTTPS / REST (JSON + Multipart Form-Data)" points="865.0947499999999,426.30000000000007 865.0947499999997,614.6000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="GW_ROUTER" data-to="DB_STORE" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="SQL Queries / Foreign Keys" points="764.3337499999999,956.9000000000001 764.3337499999999,968.9000000000001 747.5402499999999,968.9000000000001 747.5402499999999,1104.7000000000003 330.4809999999999,1104.7000000000003 330.4809999999999,1185.0000000000002 228.5094999999999,1185.0000000000002 228.5094999999999,1235" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="GW_ROUTER" data-to="WEATHER_API" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="HTTP GET (Lat/Lon Coordinates)" points="797.9207499999999,956.9000000000001 797.9207499999999,968.9000000000001 770.8337499999999,968.9000000000001 770.8337499999999,1116.7000000000003 598.5645,1116.7000000000003 598.5645,1235" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="GW_ROUTER" data-to="MARKET_API" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Market Lookups" points="831.5077499999999,956.9000000000001 831.5077499999999,980.9000000000001 794.1272499999999,980.9000000000001 794.1272499999999,1116.7000000000003 966.3964999999998,1116.7000000000003 966.3964999999998,1235" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="GW_ROUTER" data-to="FAST_API" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Internal Fast REST IPC (Port 8000)" points="865.0947499999999,956.9000000000001 865.0947499999999,992.9000000000001 817.42075,992.9000000000001 817.42075,1092.7000000000005 2368.9797499999995,1092.7000000000005 2368.9797499999995,1235" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="FAST_API" data-to="M1" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="2368.9797499999995,1288.8 2368.9797499999995,1337.8000000000002 1627.4249999999997,1337.8000000000002 1627.4249999999997,1386.8000000000002" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="FAST_API" data-to="M2" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="2368.9797499999995,1288.8 2368.9797499999995,1337.8000000000002 2471.2004999999995,1337.8000000000002 2471.2004999999995,1386.8000000000002" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="FAST_API" data-to="M3" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="2368.9797499999995,1288.8 2368.9797499999995,1337.8000000000002 1341.1029999999998,1337.8000000000002 1341.1029999999998,1386.8000000000002" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="FAST_API" data-to="M4" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="2368.9797499999995,1288.8 2368.9797499999995,1337.8000000000002 3093.861999999999,1337.8000000000002 3093.861999999999,1386.8000000000002" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="FAST_API" data-to="M5" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="2368.9797499999995,1288.8 2368.9797499999995,1337.8000000000002 3396.856499999999,1337.8000000000002 3396.856499999999,1386.8000000000002" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="FAST_API" data-to="M6" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="2368.9797499999995,1288.8 2368.9797499999995,1337.8000000000002 1920.4159999999997,1337.8000000000002 1920.4159999999997,1386.8000000000002" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="FAST_API" data-to="M7" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="2368.9797499999995,1288.8 2368.9797499999995,1337.8000000000002 2204.1444999999994,1337.8000000000002 2204.1444999999994,1386.8000000000002" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="FAST_API" data-to="M8" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="2368.9797499999995,1288.8 2368.9797499999995,1337.8000000000002 2773.8244999999993,1337.8000000000002 2773.8244999999993,1386.8000000000002" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="UI_SHELL" data-to="UI_CTX" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="865.09475,137.8 865.09475,185.8" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="UI_CTX" data-to="UI_STATE" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="865.09475,239.60000000000002 865.09475,287.6" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="UI_STATE" data-to="UI_VIEWS" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="865.09475,341.40000000000003 865.09475,389.40000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="GW_SERVER" data-to="GW_AUTH" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="865.0947499999997,651.5000000000001 865.0947499999999,699.5000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="GW_AUTH" data-to="GW_VAL" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="865.0947499999999,753.3000000000002 865.0947499999999,801.3000000000002" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="GW_VAL" data-to="GW_ROUTER" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="865.0947499999999,855.1000000000001 865.0947499999999,903.1000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="GW_ROUTER" data-to="GW_CACHE" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="898.6817499999999,956.9000000000001 898.6817499999999,992.9000000000001 951.28325,992.9000000000001 951.28325,1004.9000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="GW_ROUTER" data-to="GW_EVIDENCE" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="932.2687499999998,956.9000000000001 932.2687499999998,980.9000000000001 1265.76325,980.9000000000001 1265.76325,1004.9000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="GW_ROUTER" data-to="GW_STORAGE" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="965.8557499999998,956.9000000000001 965.8557499999998,968.9000000000001 1606.1782499999997,968.9000000000001 1606.1782499999997,1004.9000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="edge-label" data-from="UI_VIEWS" data-to="GW_SERVER" data-label="HTTPS / REST (JSON + Multipart Form-Data)">
+  <rect x="751.5947499999999" y="491.30000000000007" width="226.14399999999998" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="864.6667499999999" y="506.45000000000005" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">HTTPS / REST (JSON + Multipart Form-Data)</text>
+</g>
+<g class="edge-label" data-from="GW_ROUTER" data-to="DB_STORE" data-label="SQL Queries / Foreign Keys">
+  <rect x="254.98100000000002" y="1123.7" width="150.11200000000002" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="330.03700000000003" y="1138.8500000000001" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">SQL Queries / Foreign Keys</text>
+</g>
+<g class="edge-label" data-from="GW_ROUTER" data-to="WEATHER_API" data-label="HTTP GET (Lat/Lon Coordinates)">
+  <rect x="511.0644999999999" y="1123.7" width="174.46599999999998" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="598.2974999999999" y="1138.8500000000001" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">HTTP GET (Lat/Lon Coordinates)</text>
+</g>
+<g class="edge-label" data-from="GW_ROUTER" data-to="MARKET_API" data-label="Market Lookups">
+  <rect x="917.8964999999998" y="1123.7" width="96.058" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="965.9254999999998" y="1138.8500000000001" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Market Lookups</text>
+</g>
+<g class="edge-label" data-from="GW_ROUTER" data-to="FAST_API" data-label="Internal Fast REST IPC (Port 8000)">
+  <rect x="2279.4797499999995" y="1099.7000000000003" width="178.624" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="2368.7917499999994" y="1114.8500000000004" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Internal Fast REST IPC (Port 8000)</text>
+</g>
+<g class="node" data-id="UI_SHELL" data-label="Global Application Shell
+(React 18 + Vite + Tailwind CSS)" data-shape="rectangle">
+  <rect x="755.1997499999999" y="84" width="219.78999999999996" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="865.0947499999999" y="110.9" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="865.0947499999999" dy="-3.9000000000000012">Global Application Shell</tspan><tspan x="865.0947499999999" dy="16.900000000000002">(React 18 + Vite + Tailwind CSS)</tspan></text>
+</g>
+<g class="node" data-id="UI_CTX" data-label="Farm Context Provider
+(Active Farm, Soil Test, Crop Cycle)" data-shape="rectangle">
+  <rect x="741.4912499999999" y="185.8" width="247.20699999999997" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="865.0947499999999" y="212.70000000000002" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="865.0947499999999" dy="-3.9000000000000012">Farm Context Provider</tspan><tspan x="865.0947499999999" dy="16.900000000000002">(Active Farm, Soil Test, Crop Cycle)</tspan></text>
+</g>
+<g class="node" data-id="UI_STATE" data-label="Client Cache &amp; Async Queries
+(TanStack Query v5)" data-shape="rectangle">
+  <rect x="757.42275" y="287.6" width="215.344" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="865.09475" y="314.5" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="865.09475" dy="-3.9000000000000012">Client Cache &amp; Async Queries</tspan><tspan x="865.09475" dy="16.900000000000002">(TanStack Query v5)</tspan></text>
+</g>
+<g class="node" data-id="UI_VIEWS" data-label="UI_VIEWS" data-shape="rectangle">
+  <rect x="814.1092499999999" y="389.40000000000003" width="101.971" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="865.0947499999999" y="407.85" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">UI_VIEWS</text>
+</g>
+<g class="node" data-id="GW_SERVER" data-label="Node.js + Express API Gateway" data-shape="rectangle">
+  <rect x="752.2357499999998" y="614.6000000000001" width="225.71799999999996" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="865.0947499999997" y="633.0500000000002" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Node.js + Express API Gateway</text>
+</g>
+<g class="node" data-id="GW_AUTH" data-label="Security &amp; Identity Service
+(JWT Bearer Tokens + bcryptjs)" data-shape="rectangle">
+  <rect x="748.9012499999999" y="699.5000000000001" width="232.38699999999994" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="865.0947499999999" y="726.4000000000001" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="865.0947499999999" dy="-3.9000000000000012">Security &amp; Identity Service</tspan><tspan x="865.0947499999999" dy="16.900000000000002">(JWT Bearer Tokens + bcryptjs)</tspan></text>
+</g>
+<g class="node" data-id="GW_VAL" data-label="Strict Schema Validation
+(Zod Request Interceptors)" data-shape="rectangle">
+  <rect x="765.5737499999999" y="801.3000000000002" width="199.04199999999994" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="865.0947499999999" y="828.2000000000002" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="865.0947499999999" dy="-3.9000000000000012">Strict Schema Validation</tspan><tspan x="865.0947499999999" dy="16.900000000000002">(Zod Request Interceptors)</tspan></text>
+</g>
+<g class="node" data-id="GW_ROUTER" data-label="Modular REST Controllers:
+/auth • /farms • /soil • /crop-cycles • /ai" data-shape="rectangle">
+  <rect x="730.7467499999999" y="903.1000000000001" width="268.69599999999997" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="865.0947499999999" y="930.0000000000001" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="865.0947499999999" dy="-3.9000000000000012">Modular REST Controllers:</tspan><tspan x="865.0947499999999" dy="16.900000000000002">/auth • /farms • /soil • /crop-cycles • /ai</tspan></text>
+</g>
+<g class="node" data-id="GW_STORAGE" data-label="Multi-Driver Storage Manager
+(Local Disk Uploads / MinIO S3 Object Store)" data-shape="rectangle">
+  <rect x="1457.3807499999998" y="1004.9000000000001" width="297.59499999999986" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1606.1782499999997" y="1031.8000000000002" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="1606.1782499999997" dy="-3.9000000000000012">Multi-Driver Storage Manager</tspan><tspan x="1606.1782499999997" dy="16.900000000000002">(Local Disk Uploads / MinIO S3 Object Store)</tspan></text>
+</g>
+<g class="node" data-id="GW_CACHE" data-label="In-Memory &amp; Redis Cache Engine
+(TTL-Indexed Cache Acceleration)" data-shape="rectangle">
+  <rect x="828.42075" y="1004.9000000000001" width="245.72499999999994" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="951.28325" y="1031.8000000000002" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="951.28325" dy="-3.9000000000000012">In-Memory &amp; Redis Cache Engine</tspan><tspan x="951.28325" dy="16.900000000000002">(TTL-Indexed Cache Acceleration)</tspan></text>
+</g>
+<g class="node" data-id="GW_EVIDENCE" data-label="Strict Evidence-First Auditor
+(Logs Model Versions, Freshness, Provenance)" data-shape="rectangle">
+  <rect x="1102.1457499999997" y="1004.9000000000001" width="327.23499999999996" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1265.7632499999997" y="1031.8000000000002" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="1265.7632499999997" dy="-3.9000000000000012">Strict Evidence-First Auditor</tspan><tspan x="1265.7632499999997" dy="16.900000000000002">(Logs Model Versions, Freshness, Provenance)</tspan></text>
+</g>
+<g class="node" data-id="FAST_API" data-label="FastAPI High-Performance Engine
+(Python 3.11 + Uvicorn Async ASGI)" data-shape="rectangle">
+  <rect x="2247.5992499999998" y="1235" width="242.76099999999994" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="2368.9797499999995" y="1261.9" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="2368.9797499999995" dy="-3.9000000000000012">FastAPI High-Performance Engine</tspan><tspan x="2368.9797499999995" dy="16.900000000000002">(Python 3.11 + Uvicorn Async ASGI)</tspan></text>
+</g>
+<g class="node" data-id="M1" data-label="1. Crop Recommender
+(250-Tree Calibrated Random Forest)" data-shape="rectangle">
+  <rect x="1497.5229999999997" y="1386.8000000000002" width="259.804" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1627.4249999999997" y="1413.7000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="1627.4249999999997" dy="-3.9000000000000012">1. Crop Recommender</tspan><tspan x="1627.4249999999997" dy="16.900000000000002">(250-Tree Calibrated Random Forest)</tspan></text>
+</g>
+<g class="node" data-id="M2" data-label="2. Fertilizer Advisor
+(Deterministic ICAR STCR Solver)" data-shape="rectangle">
+  <rect x="2352.7839999999997" y="1386.8000000000002" width="236.83299999999997" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="2471.2004999999995" y="1413.7000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="2471.2004999999995" dy="-3.9000000000000012">2. Fertilizer Advisor</tspan><tspan x="2471.2004999999995" dy="16.900000000000002">(Deterministic ICAR STCR Solver)</tspan></text>
+</g>
+<g class="node" data-id="M3" data-label="3. Yield Predictor
+(Mitscherlich-Baule GBR Regressor)" data-shape="rectangle">
+  <rect x="1212.6829999999998" y="1386.8000000000002" width="256.84" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1341.1029999999998" y="1413.7000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="1341.1029999999998" dy="-3.9000000000000012">3. Yield Predictor</tspan><tspan x="1341.1029999999998" dy="16.900000000000002">(Mitscherlich-Baule GBR Regressor)</tspan></text>
+</g>
+<g class="node" data-id="M4" data-label="4. Harvest Predictor
+(Double-Bounded GDD Thermal Engine)" data-shape="rectangle">
+  <rect x="2958.0319999999992" y="1386.8000000000002" width="271.65999999999997" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="3093.861999999999" y="1413.7000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="3093.861999999999" dy="-3.9000000000000012">4. Harvest Predictor</tspan><tspan x="3093.861999999999" dy="16.900000000000002">(Double-Bounded GDD Thermal Engine)</tspan></text>
+</g>
+<g class="node" data-id="M5" data-label="5. Disease Diagnostic Vision
+(ExG + HSV Necrotic Foliage Segmenter)" data-shape="rectangle">
+  <rect x="3257.691999999999" y="1386.8000000000002" width="278.32899999999995" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="3396.856499999999" y="1413.7000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="3396.856499999999" dy="-3.9000000000000012">5. Disease Diagnostic Vision</tspan><tspan x="3396.856499999999" dy="16.900000000000002">(ExG + HSV Necrotic Foliage Segmenter)</tspan></text>
+</g>
+<g class="node" data-id="M6" data-label="6. Pest Object Detector
+(Morphological Gradient + Spatial NMS)" data-shape="rectangle">
+  <rect x="1785.3269999999998" y="1386.8000000000002" width="270.1779999999999" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="1920.4159999999997" y="1413.7000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="1920.4159999999997" dy="-3.9000000000000012">6. Pest Object Detector</tspan><tspan x="1920.4159999999997" dy="16.900000000000002">(Morphological Gradient + Spatial NMS)</tspan></text>
+</g>
+<g class="node" data-id="M7" data-label="7. Weed Canopy Analyzer
+(16-Quadrant ExG Density Mapper)" data-shape="rectangle">
+  <rect x="2083.5049999999997" y="1386.8000000000002" width="241.27899999999997" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="2204.1444999999994" y="1413.7000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="2204.1444999999994" dy="-3.9000000000000012">7. Weed Canopy Analyzer</tspan><tspan x="2204.1444999999994" dy="16.900000000000002">(16-Quadrant ExG Density Mapper)</tspan></text>
+</g>
+<g class="node" data-id="M8" data-label="8. Mandi Market Forecaster
+(Damped Holt Trend + Statutory MSP Clamping)" data-shape="rectangle">
+  <rect x="2617.6169999999993" y="1386.8000000000002" width="312.41499999999996" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="2773.8244999999993" y="1413.7000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="2773.8244999999993" dy="-3.9000000000000012">8. Mandi Market Forecaster</tspan><tspan x="2773.8244999999993" dy="16.900000000000002">(Damped Holt Trend + Statutory MSP Clamping)</tspan></text>
+</g>
+<g class="node" data-id="DB_STORE" data-label="PostgreSQL 15 / Embedded Persistent Store
+(Users, Farms, Soil Tests, Crop Cycles, Audit Trails)" data-shape="cylinder">
+  <rect x="56" y="1242" width="345.01899999999995" height="53.80000000000001" fill="var(--_node-fill)" stroke="none" />
+  <line x1="56" y1="1242" x2="56" y2="1295.8" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <line x1="401.01899999999995" y1="1242" x2="401.01899999999995" y2="1295.8" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <ellipse cx="228.50949999999997" cy="1295.8" rx="172.50949999999997" ry="7" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <ellipse cx="228.50949999999997" cy="1242" rx="172.50949999999997" ry="7" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="228.50949999999997" y="1268.9" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="228.50949999999997" dy="-3.9000000000000012">PostgreSQL 15 / Embedded Persistent Store</tspan><tspan x="228.50949999999997" dy="16.900000000000002">(Users, Farms, Soil Tests, Crop Cycles, Audit Trails)</tspan></text>
+</g>
+<g class="node" data-id="WEATHER_API" data-label="Open-Meteo High-Resolution NWP API
+(Real-Time Temperature, Relative Humidity, Rainfall)" data-shape="rectangle">
+  <rect x="429.019" y="1235" width="339.0909999999999" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="598.5645" y="1261.9" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="598.5645" dy="-3.9000000000000012">Open-Meteo High-Resolution NWP API</tspan><tspan x="598.5645" dy="16.900000000000002">(Real-Time Temperature, Relative Humidity, Rainfall)</tspan></text>
+</g>
+<g class="node" data-id="MARKET_API" data-label="APMC Agromarket Mandi Data Hub
+(Spot Observations, Weekly Cycles, Statutory MSP)" data-shape="rectangle">
+  <rect x="796.1099999999999" y="1235" width="340.5729999999999" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="966.3964999999998" y="1261.9" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="966.3964999999998" dy="-3.9000000000000012">APMC Agromarket Mandi Data Hub</tspan><tspan x="966.3964999999998" dy="16.900000000000002">(Spot Observations, Weekly Cycles, Statutory MSP)</tspan></text>
+</g>
+</svg>

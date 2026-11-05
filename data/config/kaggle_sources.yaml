@@ -1,0 +1,138 @@
+# AgriVision AI — Verified Kaggle Agricultural Dataset Registry
+# Configuration file mapping computer vision tasks to authoritative public datasets.
+# DO NOT store authentication credentials or API tokens in this file.
+
+metadata:
+  version: "3.0.0"
+  updated_at: "2026-10-24T19:50:00Z"
+  project: "AgriVision AI Computer Vision Suite"
+  description: "Curated dataset manifest specification for disease, pest, and weed deep learning pipelines."
+
+modules:
+  disease_detection:
+    task: "Fine-Grained Leaf Pathology Classification"
+    primary_architecture: "PyTorch EfficientNet-B0 / MobileNetV3"
+    target_classes_count: 38
+    input_resolution: [224, 224, 3]
+    datasets:
+      - id: "plantvillage-augmented"
+        slug: "vipoooool/new-plant-diseases-dataset"
+        title: "New Plant Diseases Dataset (Augmented & Raw)"
+        source: "Kaggle / PlantVillage Consortium"
+        license: "CC BY-SA 4.0"
+        commercial_use_allowed: true
+        annotation_type: "classification_folder"
+        format: "directory_per_class"
+        image_count: 87000
+        classes_count: 38
+        crop_species: ["Apple", "Blueberry", "Cherry", "Corn", "Grape", "Citrus", "Peach", "Pepper", "Potato", "Raspberry", "Soybean", "Squash", "Strawberry", "Tomato"]
+        download_size_gb: 2.7
+        split_ratio: { train: 0.70, val: 0.15, test: 0.15 }
+        provenance: "Laboratory and greenhouse standard reference for plant pathology"
+
+      - id: "plantifydr-field"
+        slug: "lavaman151/plantifydr-dataset"
+        title: "PlantifyDr In-Field Multi-Crop Disease Dataset"
+        source: "Kaggle / PlantifyDr"
+        license: "Open Access (Research / Educational)"
+        commercial_use_allowed: true
+        annotation_type: "classification_folder"
+        format: "directory_per_class"
+        image_count: 42000
+        classes_count: 38
+        download_size_gb: 1.8
+        split_ratio: { train: 0.70, val: 0.15, test: 0.15 }
+        provenance: "Complex field backgrounds and natural outdoor illumination"
+
+  pest_detection:
+    task: "Agricultural Insect Pest Localization and Identification"
+    primary_architecture: "YOLOv8n / YOLOv8s Detection Backbone"
+    target_classes_count: 12
+    input_resolution: [640, 640, 3]
+    datasets:
+      - id: "crop-pest-yolo"
+        slug: "rupankarmajumdar/crop-pest-detection-classification-yolo-11n"
+        title: "Crop Pest Detection and Classification YOLO Benchmark"
+        source: "Kaggle"
+        license: "CC BY 4.0"
+        commercial_use_allowed: true
+        annotation_type: "bounding_box"
+        format: "yolo_txt"
+        image_count: 6500
+        classes_count: 12
+        classes: ["Aphid", "Armyworm", "Bollworm", "Fruit Borer", "Leafhopper", "Stem Borer", "Thrips", "Whitefly", "Spider Mite", "Grasshopper", "Cutworm", "Mealybug"]
+        download_size_gb: 0.85
+        split_ratio: { train: 0.70, val: 0.15, test: 0.15 }
+        provenance: "Normalized [class_id, x_center, y_center, width, height] format"
+
+      - id: "ip102-insect-benchmark"
+        slug: "rupeshmisar/ip102-insect-pest-classification-tensorflow"
+        title: "IP102 Agricultural Insect Pest Multi-Class Classification"
+        source: "Kaggle / IP102 Research Team"
+        license: "Academic / Research Open Access"
+        commercial_use_allowed: false
+        annotation_type: "classification_folder"
+        format: "directory_per_class"
+        image_count: 75000
+        classes_count: 102
+        download_size_gb: 4.2
+        split_ratio: { train: 0.70, val: 0.15, test: 0.15 }
+        provenance: "Fine-grained species identification baseline"
+
+  weed_detection:
+    task: "Weed Canopy Segmentation & Inter-Row Localization"
+    primary_architecture: "YOLOv8-Seg / Multi-Spectral Excess Green Segmenter"
+    target_classes_count: 5
+    input_resolution: [512, 512, 3]
+    datasets:
+      - id: "crop-weed-bbox"
+        slug: "ravirajsinh45/crop-and-weed-detection-data-with-bounding-boxes"
+        title: "Crop and Weed Detection Data with Bounding Boxes"
+        source: "Kaggle"
+        license: "CC BY-SA 4.0"
+        commercial_use_allowed: true
+        annotation_type: "bounding_box"
+        format: "pascal_voc_xml"
+        image_count: 3200
+        classes_count: 2
+        classes: ["crop", "weed"]
+        download_size_gb: 0.45
+        split_ratio: { train: 0.70, val: 0.15, test: 0.15 }
+        provenance: "Field images with agricultural crop and wild weed bounding boxes"
+
+      - id: "soybean-weed-multi"
+        slug: "fpeccia/weed-detection-in-soybean-crops"
+        title: "Weed Detection in Soybean Crops (Grass, Broadleaf, Soil, Soybean)"
+        source: "Kaggle / Embrapa Agricultural Research"
+        license: "CC BY-NC-SA 4.0"
+        commercial_use_allowed: false
+        annotation_type: "classification_patch"
+        format: "directory_per_class"
+        image_count: 15336
+        classes_count: 4
+        classes: ["broadleaf_weed", "grass_weed", "soil", "soybean"]
+        download_size_gb: 1.1
+        split_ratio: { train: 0.70, val: 0.15, test: 0.15 }
+        provenance: "UAV aerial and ground canopy patch segmentation"
+
+      - id: "deepweeds-australia"
+        slug: "imsparsh/deepweeds"
+        title: "DeepWeeds 17,509 8-Class Rangeland Weed Benchmark"
+        source: "Kaggle / DeepWeeds"
+        license: "CC BY 4.0"
+        commercial_use_allowed: true
+        annotation_type: "classification_csv"
+        format: "single_folder_with_csv"
+        image_count: 17509
+        classes_count: 9
+        download_size_gb: 0.98
+        split_ratio: { train: 0.70, val: 0.15, test: 0.15 }
+        provenance: "Botanical weed classification in pastoral and field environments"
+
+storage:
+  local_data_dir: "data/raw"
+  processed_data_dir: "data/processed"
+  manifest_dir: "data/manifests"
+  checkpoints_dir: "ml-service/app/models"
+  colab_gdrive_mount: "/content/drive/MyDrive/AgriVision_AI_Weights"
+

@@ -1,0 +1,69 @@
+# ==============================================================
+# AgriVision AI - Production Git Ignore Configuration
+# ==============================================================
+
+# Node.js Dependencies & Builds
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+.pnpm-debug.log*
+dist/
+build/
+.output/
+frontend/dist/
+
+# Python & ML Artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+catboost_info/
+.venv/
+venv/
+ENV/
+env/
+*.egg-info/
+.eggs/
+
+# Environment Variables & Secrets (NEVER COMMIT PRODUCTION CREDENTIALS)
+.env
+.env.local
+.env.*.local
+backend/.env
+frontend/.env
+ml-service/.env
+
+# Local Uploads & Test Databases
+backend/uploads/*
+!backend/uploads/.gitkeep
+backend/data/local_store.json
+!backend/data/.gitkeep
+
+# IDE & System Files
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+*~
+
+# Temporary & Log Files
+*.log
+logs/
+*.pid
+*.seed
+*.pid.lock

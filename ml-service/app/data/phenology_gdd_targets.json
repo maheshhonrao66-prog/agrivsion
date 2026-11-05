@@ -1,0 +1,233 @@
+{
+  "crops": {
+    "wheat": {
+      "base_temp_c": 5.0,
+      "cutoff_temp_c": 32.0,
+      "stages": {
+        "emergence": 120,
+        "tillering": 380,
+        "jointing": 700,
+        "heading_anthesis": 1050,
+        "grain_filling": 1500,
+        "physiological_maturity": 1900
+      },
+      "typical_maturity_days": { "min": 115, "max": 140, "average": 125 }
+    },
+    "rice": {
+      "base_temp_c": 10.0,
+      "cutoff_temp_c": 35.0,
+      "stages": {
+        "emergence": 150,
+        "tillering": 480,
+        "panicle_initiation": 900,
+        "flowering": 1350,
+        "grain_filling": 1750,
+        "physiological_maturity": 2100
+      },
+      "typical_maturity_days": { "min": 110, "max": 150, "average": 130 }
+    },
+    "cotton": {
+      "base_temp_c": 15.0,
+      "cutoff_temp_c": 38.0,
+      "stages": {
+        "emergence": 80,
+        "squaring": 450,
+        "flowering": 800,
+        "peak_boll": 1400,
+        "first_burst": 1900,
+        "physiological_maturity": 2400
+      },
+      "typical_maturity_days": { "min": 150, "max": 180, "average": 165 }
+    },
+    "maize": {
+      "base_temp_c": 10.0,
+      "cutoff_temp_c": 35.0,
+      "stages": {
+        "emergence": 100,
+        "vegetative_v6": 350,
+        "tasseling_silking": 750,
+        "dough_stage": 1150,
+        "physiological_maturity": 1600
+      },
+      "typical_maturity_days": { "min": 90, "max": 120, "average": 105 }
+    },
+    "soybean": {
+      "base_temp_c": 10.0,
+      "cutoff_temp_c": 34.0,
+      "stages": {
+        "emergence": 90,
+        "vegetative": 320,
+        "flowering_r1": 650,
+        "pod_fill_r5": 1100,
+        "physiological_maturity": 1450
+      },
+      "typical_maturity_days": { "min": 90, "max": 115, "average": 100 }
+    },
+    "tomato": {
+      "base_temp_c": 10.0,
+      "cutoff_temp_c": 34.0,
+      "stages": {
+        "transplanting_recovery": 120,
+        "vegetative_flush": 380,
+        "first_flowering": 680,
+        "fruit_set": 1050,
+        "breaker_ripening": 1450,
+        "harvest_commencement": 1750
+      },
+      "typical_maturity_days": { "min": 75, "max": 105, "average": 90 }
+    },
+    "potato": {
+      "base_temp_c": 7.0,
+      "cutoff_temp_c": 30.0,
+      "stages": {
+        "sprouting_emergence": 150,
+        "vegetative_canopy": 400,
+        "tuber_initiation": 700,
+        "tuber_bulking": 1200,
+        "skin_setting_maturity": 1600
+      },
+      "typical_maturity_days": { "min": 85, "max": 115, "average": 95 }
+    },
+    "onion": {
+      "base_temp_c": 7.0,
+      "cutoff_temp_c": 32.0,
+      "stages": {
+        "seedling_establishment": 160,
+        "foliage_development": 500,
+        "bulb_initiation": 950,
+        "bulb_development": 1400,
+        "neck_fall_maturity": 1850
+      },
+      "typical_maturity_days": { "min": 100, "max": 140, "average": 120 }
+    },
+    "sugarcane": {
+      "base_temp_c": 12.0,
+      "cutoff_temp_c": 38.0,
+      "stages": {
+        "germination": 250,
+        "tillering": 900,
+        "grand_growth_elongation": 2800,
+        "sucrose_accumulation": 4200,
+        "physiological_ripening": 5100
+      },
+      "typical_maturity_days": { "min": 330, "max": 390, "average": 360 }
+    },
+    "chickpea": {
+      "base_temp_c": 8.0,
+      "cutoff_temp_c": 32.0,
+      "stages": {
+        "emergence": 110,
+        "branching": 360,
+        "flowering": 680,
+        "pod_filling": 1050,
+        "physiological_maturity": 1400
+      },
+      "typical_maturity_days": { "min": 95, "max": 125, "average": 110 }
+    },
+    "pigeonpeas": {
+      "base_temp_c": 10.0,
+      "cutoff_temp_c": 36.0,
+      "stages": {
+        "emergence": 120,
+        "vegetative_branching": 480,
+        "flowering": 950,
+        "pod_filling": 1500,
+        "physiological_maturity": 2050
+      },
+      "typical_maturity_days": { "min": 140, "max": 180, "average": 160 }
+    },
+    "blackgram": {
+      "base_temp_c": 10.0,
+      "cutoff_temp_c": 35.0,
+      "stages": {
+        "emergence": 80,
+        "vegetative": 280,
+        "flowering": 550,
+        "pod_filling": 850,
+        "physiological_maturity": 1150
+      },
+      "typical_maturity_days": { "min": 70, "max": 90, "average": 80 }
+    },
+    "mungbean": {
+      "base_temp_c": 10.0,
+      "cutoff_temp_c": 35.0,
+      "stages": {
+        "emergence": 75,
+        "vegetative": 260,
+        "flowering": 520,
+        "pod_filling": 800,
+        "physiological_maturity": 1100
+      },
+      "typical_maturity_days": { "min": 65, "max": 85, "average": 75 }
+    },
+    "groundnut": {
+      "base_temp_c": 10.0,
+      "cutoff_temp_c": 36.0,
+      "stages": {
+        "emergence": 100,
+        "vegetative": 340,
+        "flowering_pegging": 720,
+        "pod_development": 1200,
+        "harvest_maturity": 1650
+      },
+      "typical_maturity_days": { "min": 105, "max": 135, "average": 120 }
+    },
+    "mustard": {
+      "base_temp_c": 5.0,
+      "cutoff_temp_c": 30.0,
+      "stages": {
+        "emergence": 90,
+        "rosette_stage": 320,
+        "flowering": 700,
+        "siliqua_development": 1150,
+        "physiological_maturity": 1550
+      },
+      "typical_maturity_days": { "min": 100, "max": 130, "average": 115 }
+    },
+    "banana": {
+      "base_temp_c": 14.0,
+      "cutoff_temp_c": 38.0,
+      "stages": {
+        "vegetative_shooting": 1100,
+        "inflorescence_emergence": 2200,
+        "bunch_filling": 3200,
+        "harvest_maturity": 3800
+      },
+      "typical_maturity_days": { "min": 280, "max": 360, "average": 315 }
+    },
+    "grapes": {
+      "base_temp_c": 10.0,
+      "cutoff_temp_c": 36.0,
+      "stages": {
+        "bud_break": 200,
+        "flowering": 550,
+        "veraison": 1200,
+        "berry_ripening": 1750
+      },
+      "typical_maturity_days": { "min": 110, "max": 140, "average": 125 }
+    },
+    "pomegranate": {
+      "base_temp_c": 11.0,
+      "cutoff_temp_c": 38.0,
+      "stages": {
+        "bahar_flower_initiation": 280,
+        "fruit_set": 650,
+        "aril_development": 1400,
+        "color_break_maturity": 2100
+      },
+      "typical_maturity_days": { "min": 135, "max": 170, "average": 150 }
+    }
+  },
+  "default_crop": {
+    "base_temp_c": 10.0,
+    "cutoff_temp_c": 35.0,
+    "stages": {
+      "emergence": 120,
+      "vegetative": 400,
+      "flowering": 800,
+      "fruit_pod_filling": 1300,
+      "physiological_maturity": 1800
+    },
+    "typical_maturity_days": { "min": 90, "max": 130, "average": 110 }
+  }
+}

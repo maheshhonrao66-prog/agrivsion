@@ -1,0 +1,48 @@
+# ==============================================================
+# AgriVision AI - Render Infrastructure as Code Blueprint
+# Deploys Node.js Backend API and Python FastAPI ML Microservice
+# ==============================================================
+
+services:
+  # 1. Python FastAPI Machine Learning Microservice
+  - type: web
+    name: agrivision-ml
+    runtime: python
+    plan: free
+    rootDir: ml-service
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: PYTHONUNBUFFERED
+        value: "1"
+
+  # 2. Node.js Express Backend API Layer
+  - type: web
+    name: agrivision-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: node src/server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 5000
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: CORS_ORIGIN
+        value: "*"
+      - key: DATABASE_URL
+        sync: false # Paste your Supabase or Neon PostgreSQL connection string here
+      - key: ML_SERVICE_URL
+        fromService:
+          type: web
+          name: agrivision-ml
+          property: host

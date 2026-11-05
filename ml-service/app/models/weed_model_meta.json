@@ -1,0 +1,19 @@
+{
+  "model_name": "AgriVision Weed Canopy Multi-Spectral Segmentation Engine v3.0",
+  "version": "3.0.0",
+  "architecture": "Excess Green (ExG) + Color Index of Vegetation Extraction (CIVE) + HSV Slicing",
+  "classes_count": 5,
+  "supported_classes": [
+    "Broadleaf Weed",
+    "Grassy Weed",
+    "Sedge Weed",
+    "Crop Foliage",
+    "Bare Soil"
+  ],
+  "segmentation_resolution": [
+    512,
+    512
+  ],
+  "safety_protocol": "Decision-support mode requiring farmer confirmation before chemical spraying.",
+  "training_date": "2026-10-18T14:17:26Z"
+}

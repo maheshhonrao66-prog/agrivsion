@@ -1,0 +1,376 @@
+{
+  "crops": {
+    "rice": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 4.25, "soil_coeff": 0.45 },
+        "fp": { "yield_coeff": 2.10, "soil_coeff": 0.38 },
+        "fk": { "yield_coeff": 2.80, "soil_coeff": 0.22 }
+      },
+      "yield_limits_q_per_acre": { "min": 12.0, "max": 38.0, "typical": 24.0 },
+      "standard_basal_split": { "basal_pct": 50, "vegetative_pct": 25, "panicle_pct": 25 },
+      "secondary_nutrients": { "zinc_sulphate_kg_per_acre": 10.0, "organic_fym_tons_per_acre": 4.0 },
+      "biofertilizers": ["Azospirillum (seed/root dip)", "Phosphobacteria (PSB)"],
+      "ph_limits": { "min": 5.0, "max": 8.0, "optimal": 6.5 }
+    },
+    "wheat": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 4.40, "soil_coeff": 0.42 },
+        "fp": { "yield_coeff": 3.80, "soil_coeff": 0.65 },
+        "fk": { "yield_coeff": 3.20, "soil_coeff": 0.20 }
+      },
+      "yield_limits_q_per_acre": { "min": 10.0, "max": 30.0, "typical": 20.0 },
+      "standard_basal_split": { "basal_pct": 50, "crown_root_pct": 25, "flowering_pct": 25 },
+      "secondary_nutrients": { "zinc_sulphate_kg_per_acre": 8.0, "organic_fym_tons_per_acre": 3.5 },
+      "biofertilizers": ["Azotobacter chroococcum", "PSB"],
+      "ph_limits": { "min": 5.8, "max": 8.2, "optimal": 7.0 }
+    },
+    "cotton": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 7.50, "soil_coeff": 0.50 },
+        "fp": { "yield_coeff": 4.20, "soil_coeff": 0.48 },
+        "fk": { "yield_coeff": 5.80, "soil_coeff": 0.18 }
+      },
+      "yield_limits_q_per_acre": { "min": 5.0, "max": 18.0, "typical": 11.0 },
+      "standard_basal_split": { "basal_pct": 30, "squaring_pct": 40, "boll_formation_pct": 30 },
+      "secondary_nutrients": { "magnesium_sulphate_kg_per_acre": 10.0, "boron_kg_per_acre": 2.0 },
+      "biofertilizers": ["Azotobacter", "VAM (Mycorrhiza)"],
+      "ph_limits": { "min": 6.0, "max": 8.5, "optimal": 7.5 }
+    },
+    "maize": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 4.80, "soil_coeff": 0.48 },
+        "fp": { "yield_coeff": 2.60, "soil_coeff": 0.52 },
+        "fk": { "yield_coeff": 3.10, "soil_coeff": 0.24 }
+      },
+      "yield_limits_q_per_acre": { "min": 15.0, "max": 42.0, "typical": 28.0 },
+      "standard_basal_split": { "basal_pct": 40, "knee_high_pct": 35, "tasseling_pct": 25 },
+      "secondary_nutrients": { "zinc_sulphate_kg_per_acre": 10.0, "organic_fym_tons_per_acre": 5.0 },
+      "biofertilizers": ["Azospirillum", "PSB"],
+      "ph_limits": { "min": 5.8, "max": 7.8, "optimal": 6.8 }
+    },
+    "soybean": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 2.80, "soil_coeff": 0.25 },
+        "fp": { "yield_coeff": 4.10, "soil_coeff": 0.60 },
+        "fk": { "yield_coeff": 3.50, "soil_coeff": 0.22 }
+      },
+      "yield_limits_q_per_acre": { "min": 6.0, "max": 18.0, "typical": 12.0 },
+      "standard_basal_split": { "basal_pct": 80, "flowering_pct": 20 },
+      "secondary_nutrients": { "sulphur_kg_per_acre": 8.0, "organic_fym_tons_per_acre": 3.0 },
+      "biofertilizers": ["Bradyrhizobium japonicum", "PSB"],
+      "ph_limits": { "min": 6.0, "max": 7.5, "optimal": 6.5 }
+    },
+    "tomato": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 2.20, "soil_coeff": 0.35 },
+        "fp": { "yield_coeff": 1.40, "soil_coeff": 0.45 },
+        "fk": { "yield_coeff": 2.60, "soil_coeff": 0.28 }
+      },
+      "yield_limits_q_per_acre": { "min": 80.0, "max": 240.0, "typical": 140.0 },
+      "standard_basal_split": { "basal_pct": 30, "vegetative_pct": 35, "fruiting_pct": 35 },
+      "secondary_nutrients": { "calcium_nitrate_kg_per_acre": 15.0, "boron_kg_per_acre": 1.5 },
+      "biofertilizers": ["Trichoderma viride", "PSB"],
+      "ph_limits": { "min": 5.8, "max": 7.5, "optimal": 6.6 }
+    },
+    "potato": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 1.85, "soil_coeff": 0.32 },
+        "fp": { "yield_coeff": 1.25, "soil_coeff": 0.42 },
+        "fk": { "yield_coeff": 2.15, "soil_coeff": 0.25 }
+      },
+      "yield_limits_q_per_acre": { "min": 60.0, "max": 160.0, "typical": 100.0 },
+      "standard_basal_split": { "basal_pct": 50, "tuber_initiation_pct": 30, "tuber_bulking_pct": 20 },
+      "secondary_nutrients": { "magnesium_sulphate_kg_per_acre": 12.0, "zinc_sulphate_kg_per_acre": 8.0 },
+      "biofertilizers": ["Azotobacter", "KMB (Potash Mobilizing Bacteria)"],
+      "ph_limits": { "min": 5.0, "max": 7.0, "optimal": 5.8 }
+    },
+    "onion": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 2.60, "soil_coeff": 0.38 },
+        "fp": { "yield_coeff": 1.80, "soil_coeff": 0.48 },
+        "fk": { "yield_coeff": 2.90, "soil_coeff": 0.26 }
+      },
+      "yield_limits_q_per_acre": { "min": 50.0, "max": 150.0, "typical": 90.0 },
+      "standard_basal_split": { "basal_pct": 40, "bulb_initiation_pct": 35, "bulb_development_pct": 25 },
+      "secondary_nutrients": { "sulphur_kg_per_acre": 12.0, "zinc_sulphate_kg_per_acre": 6.0 },
+      "biofertilizers": ["Azospirillum", "VAM"],
+      "ph_limits": { "min": 6.0, "max": 7.8, "optimal": 6.8 }
+    },
+    "sugarcane": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 1.15, "soil_coeff": 0.28 },
+        "fp": { "yield_coeff": 0.65, "soil_coeff": 0.35 },
+        "fk": { "yield_coeff": 0.95, "soil_coeff": 0.18 }
+      },
+      "yield_limits_q_per_acre": { "min": 250.0, "max": 650.0, "typical": 420.0 },
+      "standard_basal_split": { "basal_pct": 20, "tillering_pct": 30, "grand_growth_pct": 50 },
+      "secondary_nutrients": { "ferrous_sulphate_kg_per_acre": 15.0, "zinc_sulphate_kg_per_acre": 12.0 },
+      "biofertilizers": ["Gluconacetobacter diazotrophicus", "PSB"],
+      "ph_limits": { "min": 6.0, "max": 8.2, "optimal": 7.0 }
+    },
+    "chickpea": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 2.20, "soil_coeff": 0.20 },
+        "fp": { "yield_coeff": 3.80, "soil_coeff": 0.58 },
+        "fk": { "yield_coeff": 2.90, "soil_coeff": 0.21 }
+      },
+      "yield_limits_q_per_acre": { "min": 5.0, "max": 16.0, "typical": 9.5 },
+      "standard_basal_split": { "basal_pct": 85, "pod_initiation_pct": 15 },
+      "secondary_nutrients": { "sulphur_kg_per_acre": 6.0, "molybdenum_g_per_acre": 100 },
+      "biofertilizers": ["Mesorhizobium ciceri", "PSB"],
+      "ph_limits": { "min": 6.0, "max": 8.5, "optimal": 7.2 }
+    },
+    "pigeonpeas": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 2.35, "soil_coeff": 0.22 },
+        "fp": { "yield_coeff": 3.65, "soil_coeff": 0.55 },
+        "fk": { "yield_coeff": 2.70, "soil_coeff": 0.20 }
+      },
+      "yield_limits_q_per_acre": { "min": 4.5, "max": 14.0, "typical": 8.8 },
+      "standard_basal_split": { "basal_pct": 75, "flowering_pct": 25 },
+      "secondary_nutrients": { "sulphur_kg_per_acre": 8.0, "zinc_sulphate_kg_per_acre": 5.0 },
+      "biofertilizers": ["Rhizobium", "PSB"],
+      "ph_limits": { "min": 5.5, "max": 8.0, "optimal": 7.0 }
+    },
+    "blackgram": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 2.10, "soil_coeff": 0.20 },
+        "fp": { "yield_coeff": 3.50, "soil_coeff": 0.52 },
+        "fk": { "yield_coeff": 2.40, "soil_coeff": 0.18 }
+      },
+      "yield_limits_q_per_acre": { "min": 3.5, "max": 11.0, "typical": 7.2 },
+      "standard_basal_split": { "basal_pct": 80, "flowering_pct": 20 },
+      "secondary_nutrients": { "sulphur_kg_per_acre": 5.0 },
+      "biofertilizers": ["Rhizobium leguminosarum", "PSB"],
+      "ph_limits": { "min": 6.2, "max": 7.8, "optimal": 7.0 }
+    },
+    "mungbean": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 2.15, "soil_coeff": 0.20 },
+        "fp": { "yield_coeff": 3.45, "soil_coeff": 0.50 },
+        "fk": { "yield_coeff": 2.35, "soil_coeff": 0.18 }
+      },
+      "yield_limits_q_per_acre": { "min": 3.5, "max": 10.5, "typical": 6.8 },
+      "standard_basal_split": { "basal_pct": 80, "flowering_pct": 20 },
+      "secondary_nutrients": { "sulphur_kg_per_acre": 5.0 },
+      "biofertilizers": ["Rhizobium", "PSB"],
+      "ph_limits": { "min": 6.2, "max": 7.5, "optimal": 6.8 }
+    },
+    "mothbeans": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 2.05, "soil_coeff": 0.18 },
+        "fp": { "yield_coeff": 3.20, "soil_coeff": 0.48 },
+        "fk": { "yield_coeff": 2.10, "soil_coeff": 0.16 }
+      },
+      "yield_limits_q_per_acre": { "min": 2.5, "max": 9.0, "typical": 5.5 },
+      "standard_basal_split": { "basal_pct": 85, "pod_formation_pct": 15 },
+      "secondary_nutrients": { "zinc_sulphate_kg_per_acre": 4.0 },
+      "biofertilizers": ["Rhizobium", "PSB"],
+      "ph_limits": { "min": 5.5, "max": 8.5, "optimal": 7.0 }
+    },
+    "kidneybeans": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 2.40, "soil_coeff": 0.22 },
+        "fp": { "yield_coeff": 3.70, "soil_coeff": 0.54 },
+        "fk": { "yield_coeff": 2.80, "soil_coeff": 0.20 }
+      },
+      "yield_limits_q_per_acre": { "min": 4.0, "max": 13.0, "typical": 8.0 },
+      "standard_basal_split": { "basal_pct": 75, "flowering_pct": 25 },
+      "secondary_nutrients": { "sulphur_kg_per_acre": 6.0 },
+      "biofertilizers": ["Rhizobium phaseoli", "PSB"],
+      "ph_limits": { "min": 5.5, "max": 7.0, "optimal": 6.2 }
+    },
+    "lentil": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 2.25, "soil_coeff": 0.20 },
+        "fp": { "yield_coeff": 3.60, "soil_coeff": 0.52 },
+        "fk": { "yield_coeff": 2.65, "soil_coeff": 0.19 }
+      },
+      "yield_limits_q_per_acre": { "min": 3.8, "max": 12.0, "typical": 7.5 },
+      "standard_basal_split": { "basal_pct": 80, "flowering_pct": 20 },
+      "secondary_nutrients": { "sulphur_kg_per_acre": 6.0, "boron_kg_per_acre": 1.0 },
+      "biofertilizers": ["Rhizobium", "PSB"],
+      "ph_limits": { "min": 6.0, "max": 8.0, "optimal": 7.0 }
+    },
+    "groundnut": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 3.10, "soil_coeff": 0.28 },
+        "fp": { "yield_coeff": 3.90, "soil_coeff": 0.52 },
+        "fk": { "yield_coeff": 2.40, "soil_coeff": 0.19 }
+      },
+      "yield_limits_q_per_acre": { "min": 6.0, "max": 20.0, "typical": 13.0 },
+      "standard_basal_split": { "basal_pct": 60, "flowering_pegging_pct": 40 },
+      "secondary_nutrients": { "gypsum_kg_per_acre": 150.0, "boron_kg_per_acre": 1.5 },
+      "biofertilizers": ["Rhizobium", "PSB"],
+      "ph_limits": { "min": 5.8, "max": 7.6, "optimal": 6.5 }
+    },
+    "mustard": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 5.20, "soil_coeff": 0.46 },
+        "fp": { "yield_coeff": 4.10, "soil_coeff": 0.62 },
+        "fk": { "yield_coeff": 3.60, "soil_coeff": 0.22 }
+      },
+      "yield_limits_q_per_acre": { "min": 5.0, "max": 16.0, "typical": 10.0 },
+      "standard_basal_split": { "basal_pct": 60, "branching_flowering_pct": 40 },
+      "secondary_nutrients": { "sulphur_kg_per_acre": 15.0, "zinc_sulphate_kg_per_acre": 8.0 },
+      "biofertilizers": ["Azotobacter", "PSB"],
+      "ph_limits": { "min": 6.0, "max": 7.8, "optimal": 6.8 }
+    },
+    "banana": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 1.45, "soil_coeff": 0.25 },
+        "fp": { "yield_coeff": 0.85, "soil_coeff": 0.32 },
+        "fk": { "yield_coeff": 2.20, "soil_coeff": 0.24 }
+      },
+      "yield_limits_q_per_acre": { "min": 140.0, "max": 380.0, "typical": 240.0 },
+      "standard_basal_split": { "basal_pct": 20, "shooting_pct": 40, "bunch_development_pct": 40 },
+      "secondary_nutrients": { "magnesium_sulphate_kg_per_acre": 15.0, "zinc_sulphate_kg_per_acre": 10.0 },
+      "biofertilizers": ["Azospirillum", "AMF (Arbuscular Mycorrhizal Fungi)"],
+      "ph_limits": { "min": 5.5, "max": 7.5, "optimal": 6.5 }
+    },
+    "grapes": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 1.65, "soil_coeff": 0.30 },
+        "fp": { "yield_coeff": 1.10, "soil_coeff": 0.40 },
+        "fk": { "yield_coeff": 2.80, "soil_coeff": 0.26 }
+      },
+      "yield_limits_q_per_acre": { "min": 60.0, "max": 160.0, "typical": 105.0 },
+      "standard_basal_split": { "foundation_pruning_pct": 40, "forward_pruning_pct": 40, "berry_growth_pct": 20 },
+      "secondary_nutrients": { "magnesium_sulphate_kg_per_acre": 15.0, "boric_acid_kg_per_acre": 2.0 },
+      "biofertilizers": ["VAM", "KMB"],
+      "ph_limits": { "min": 6.0, "max": 8.0, "optimal": 7.0 }
+    },
+    "pomegranate": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 1.95, "soil_coeff": 0.32 },
+        "fp": { "yield_coeff": 1.25, "soil_coeff": 0.42 },
+        "fk": { "yield_coeff": 2.45, "soil_coeff": 0.25 }
+      },
+      "yield_limits_q_per_acre": { "min": 35.0, "max": 95.0, "typical": 60.0 },
+      "standard_basal_split": { "bahar_treatment_pct": 40, "fruit_set_pct": 35, "fruit_development_pct": 25 },
+      "secondary_nutrients": { "zinc_sulphate_kg_per_acre": 8.0, "boron_kg_per_acre": 2.0 },
+      "biofertilizers": ["Azotobacter", "PSB"],
+      "ph_limits": { "min": 6.2, "max": 8.2, "optimal": 7.2 }
+    },
+    "mango": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 1.70, "soil_coeff": 0.28 },
+        "fp": { "yield_coeff": 1.05, "soil_coeff": 0.38 },
+        "fk": { "yield_coeff": 2.10, "soil_coeff": 0.22 }
+      },
+      "yield_limits_q_per_acre": { "min": 30.0, "max": 85.0, "typical": 50.0 },
+      "standard_basal_split": { "post_harvest_pct": 50, "flowering_pct": 25, "fruit_drop_pct": 25 },
+      "secondary_nutrients": { "zinc_sulphate_kg_per_acre": 10.0, "borax_kg_per_acre": 2.5 },
+      "biofertilizers": ["VAM", "Azotobacter"],
+      "ph_limits": { "min": 5.5, "max": 7.5, "optimal": 6.5 }
+    },
+    "watermelon": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 1.80, "soil_coeff": 0.30 },
+        "fp": { "yield_coeff": 1.20, "soil_coeff": 0.40 },
+        "fk": { "yield_coeff": 2.30, "soil_coeff": 0.24 }
+      },
+      "yield_limits_q_per_acre": { "min": 80.0, "max": 200.0, "typical": 130.0 },
+      "standard_basal_split": { "basal_pct": 35, "vining_pct": 35, "fruit_development_pct": 30 },
+      "secondary_nutrients": { "magnesium_sulphate_kg_per_acre": 10.0, "boron_kg_per_acre": 1.5 },
+      "biofertilizers": ["Azotobacter", "PSB"],
+      "ph_limits": { "min": 6.0, "max": 7.5, "optimal": 6.5 }
+    },
+    "muskmelon": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 1.85, "soil_coeff": 0.30 },
+        "fp": { "yield_coeff": 1.25, "soil_coeff": 0.40 },
+        "fk": { "yield_coeff": 2.35, "soil_coeff": 0.24 }
+      },
+      "yield_limits_q_per_acre": { "min": 60.0, "max": 160.0, "typical": 100.0 },
+      "standard_basal_split": { "basal_pct": 35, "vining_pct": 35, "fruit_growth_pct": 30 },
+      "secondary_nutrients": { "zinc_sulphate_kg_per_acre": 6.0, "boron_kg_per_acre": 1.2 },
+      "biofertilizers": ["Azospirillum", "PSB"],
+      "ph_limits": { "min": 6.0, "max": 7.5, "optimal": 6.8 }
+    },
+    "apple": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 2.10, "soil_coeff": 0.32 },
+        "fp": { "yield_coeff": 1.40, "soil_coeff": 0.42 },
+        "fk": { "yield_coeff": 2.70, "soil_coeff": 0.26 }
+      },
+      "yield_limits_q_per_acre": { "min": 50.0, "max": 140.0, "typical": 90.0 },
+      "standard_basal_split": { "dormancy_break_pct": 40, "petal_fall_pct": 35, "fruit_bulking_pct": 25 },
+      "secondary_nutrients": { "calcium_chloride_foliar_kg_per_acre": 5.0, "borax_kg_per_acre": 2.0 },
+      "biofertilizers": ["Azotobacter", "VAM"],
+      "ph_limits": { "min": 5.8, "max": 7.2, "optimal": 6.5 }
+    },
+    "orange": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 2.30, "soil_coeff": 0.35 },
+        "fp": { "yield_coeff": 1.30, "soil_coeff": 0.45 },
+        "fk": { "yield_coeff": 2.50, "soil_coeff": 0.25 }
+      },
+      "yield_limits_q_per_acre": { "min": 40.0, "max": 120.0, "typical": 75.0 },
+      "standard_basal_split": { "bahar_onset_pct": 40, "fruit_marble_stage_pct": 35, "fruit_development_pct": 25 },
+      "secondary_nutrients": { "zinc_sulphate_kg_per_acre": 10.0, "iron_sulphate_kg_per_acre": 8.0 },
+      "biofertilizers": ["Azospirillum", "VAM"],
+      "ph_limits": { "min": 6.0, "max": 8.0, "optimal": 7.0 }
+    },
+    "papaya": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 1.60, "soil_coeff": 0.26 },
+        "fp": { "yield_coeff": 1.10, "soil_coeff": 0.36 },
+        "fk": { "yield_coeff": 2.40, "soil_coeff": 0.24 }
+      },
+      "yield_limits_q_per_acre": { "min": 100.0, "max": 300.0, "typical": 180.0 },
+      "standard_basal_split": { "planting_pct": 25, "vegetative_pct": 35, "fruiting_pct": 40 },
+      "secondary_nutrients": { "boron_kg_per_acre": 2.0, "zinc_sulphate_kg_per_acre": 8.0 },
+      "biofertilizers": ["Azotobacter", "PSB"],
+      "ph_limits": { "min": 6.0, "max": 7.5, "optimal": 6.8 }
+    },
+    "coconut": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 1.75, "soil_coeff": 0.28 },
+        "fp": { "yield_coeff": 1.15, "soil_coeff": 0.38 },
+        "fk": { "yield_coeff": 3.10, "soil_coeff": 0.28 }
+      },
+      "yield_limits_q_per_acre": { "min": 25.0, "max": 75.0, "typical": 48.0 },
+      "standard_basal_split": { "pre_monsoon_pct": 50, "post_monsoon_pct": 50 },
+      "secondary_nutrients": { "magnesium_sulphate_kg_per_acre": 20.0, "common_salt_kg_per_acre": 40.0 },
+      "biofertilizers": ["Azospirillum", "PSB"],
+      "ph_limits": { "min": 5.2, "max": 8.0, "optimal": 6.5 }
+    },
+    "jute": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 4.10, "soil_coeff": 0.40 },
+        "fp": { "yield_coeff": 2.20, "soil_coeff": 0.42 },
+        "fk": { "yield_coeff": 3.00, "soil_coeff": 0.22 }
+      },
+      "yield_limits_q_per_acre": { "min": 8.0, "max": 22.0, "typical": 14.0 },
+      "standard_basal_split": { "basal_pct": 50, "top_dressing_30d_pct": 50 },
+      "secondary_nutrients": { "zinc_sulphate_kg_per_acre": 6.0 },
+      "biofertilizers": ["Azotobacter", "PSB"],
+      "ph_limits": { "min": 5.5, "max": 7.5, "optimal": 6.5 }
+    },
+    "coffee": {
+      "stcr_constants": {
+        "fn": { "yield_coeff": 3.60, "soil_coeff": 0.35 },
+        "fp": { "yield_coeff": 2.10, "soil_coeff": 0.45 },
+        "fk": { "yield_coeff": 3.40, "soil_coeff": 0.25 }
+      },
+      "yield_limits_q_per_acre": { "min": 5.0, "max": 18.0, "typical": 10.0 },
+      "standard_basal_split": { "blossom_shower_pct": 35, "monsoon_break_pct": 35, "post_monsoon_pct": 30 },
+      "secondary_nutrients": { "magnesium_sulphate_kg_per_acre": 15.0, "zinc_sulphate_kg_per_acre": 8.0 },
+      "biofertilizers": ["Azospirillum", "VAM"],
+      "ph_limits": { "min": 5.2, "max": 6.8, "optimal": 6.0 }
+    }
+  },
+  "default_crop": {
+    "stcr_constants": {
+      "fn": { "yield_coeff": 3.80, "soil_coeff": 0.40 },
+      "fp": { "yield_coeff": 2.50, "soil_coeff": 0.50 },
+      "fk": { "yield_coeff": 2.90, "soil_coeff": 0.22 }
+    },
+    "yield_limits_q_per_acre": { "min": 5.0, "max": 50.0, "typical": 20.0 },
+    "standard_basal_split": { "basal_pct": 50, "vegetative_pct": 25, "reproductive_pct": 25 },
+    "secondary_nutrients": { "zinc_sulphate_kg_per_acre": 8.0, "organic_fym_tons_per_acre": 3.0 },
+    "biofertilizers": ["Azotobacter / Rhizobium", "PSB"],
+    "ph_limits": { "min": 6.0, "max": 7.8, "optimal": 6.8 }
+  }
+}

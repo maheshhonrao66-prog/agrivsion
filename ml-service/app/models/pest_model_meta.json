@@ -1,0 +1,29 @@
+{
+  "model_name": "AgriVision Pest Object Detector v3.0",
+  "version": "3.0.0",
+  "architecture": "Multi-Scale Agricultural Pest Detection with NMS & Spatial Clustering",
+  "classes_count": 12,
+  "supported_classes": [
+    "Aphid",
+    "Armyworm",
+    "Bollworm",
+    "Fruit Borer",
+    "Leafhopper",
+    "Stem Borer",
+    "Thrips",
+    "Whitefly",
+    "Spider Mite",
+    "Grasshopper",
+    "Cutworm",
+    "Mealybug"
+  ],
+  "input_shape": [
+    640,
+    640,
+    3
+  ],
+  "iou_threshold": 0.4,
+  "confidence_threshold": 0.3,
+  "training_date": "2026-10-18T14:17:26Z",
+  "taxonomy_reference": "ICAR-NCIPM & IP102 Agricultural Entomology Benchmark"
+}

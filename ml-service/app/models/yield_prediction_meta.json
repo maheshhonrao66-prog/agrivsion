@@ -1,0 +1,202 @@
+{
+  "model_name": "AgriVision Yield Predictor v3.0 (CatBoost_Regressor)",
+  "version": "3.0.0",
+  "champion_architecture": "CatBoost_Regressor",
+  "algorithm": "CatBoost_Regressor with Heteroscedastic Conformal Prediction Intervals",
+  "prediction_horizon": "Full Crop Cycle (Seasonal Harvest Yield Projection)",
+  "target_variable": "yield_kg_per_acre",
+  "features": {
+    "numerical": [
+      "area_acres",
+      "rainfall_mm",
+      "temp_c",
+      "n_applied",
+      "p_applied",
+      "k_applied"
+    ],
+    "categorical": [
+      "crop",
+      "soil_type",
+      "irrigation_type"
+    ]
+  },
+  "evaluation_metrics": {
+    "r2_score": 0.9809,
+    "mae_kg_per_acre": 275.73,
+    "rmse_kg_per_acre": 460.69,
+    "wape": 0.1056,
+    "safe_mape": 0.2251,
+    "cv_mean_r2": 0.98
+  },
+  "benchmark_comparison": {
+    "GradientBoosting_Baseline": {
+      "cv_mean_r2": 0.9743,
+      "cv_mean_mae": 277.28,
+      "cv_mean_rmse": 528.37,
+      "test_r2": 0.9765,
+      "test_mae_kg_per_acre": 269.0,
+      "test_rmse_kg_per_acre": 511.04,
+      "test_wape": 0.103,
+      "test_mape_safe": 0.1575,
+      "training_time_sec": 5.95
+    },
+    "XGBoost_Regressor": {
+      "cv_mean_r2": 0.9767,
+      "cv_mean_mae": 261.64,
+      "cv_mean_rmse": 504.66,
+      "test_r2": 0.9783,
+      "test_mae_kg_per_acre": 258.41,
+      "test_rmse_kg_per_acre": 491.73,
+      "test_wape": 0.099,
+      "test_mape_safe": 0.1433,
+      "training_time_sec": 3.58
+    },
+    "CatBoost_Regressor": {
+      "cv_mean_r2": 0.98,
+      "cv_mean_mae": 285.94,
+      "cv_mean_rmse": 465.85,
+      "test_r2": 0.9809,
+      "test_mae_kg_per_acre": 275.73,
+      "test_rmse_kg_per_acre": 460.69,
+      "test_wape": 0.1056,
+      "test_mape_safe": 0.2251,
+      "training_time_sec": 2.66
+    }
+  },
+  "crop_residuals": {
+    "apple": {
+      "mae": 270.23,
+      "std": 284.13,
+      "p90_margin": 508.92,
+      "mean_yield": 3215.23
+    },
+    "banana": {
+      "mae": 636.17,
+      "std": 517.67,
+      "p90_margin": 1209.31,
+      "mean_yield": 7696.46
+    },
+    "blackgram": {
+      "mae": 177.48,
+      "std": 134.83,
+      "p90_margin": 388.01,
+      "mean_yield": 395.11
+    },
+    "chickpea": {
+      "mae": 202.09,
+      "std": 133.87,
+      "p90_margin": 375.65,
+      "mean_yield": 465.77
+    },
+    "cotton": {
+      "mae": 134.9,
+      "std": 100.61,
+      "p90_margin": 287.89,
+      "mean_yield": 472.11
+    },
+    "grapes": {
+      "mae": 285.37,
+      "std": 336.93,
+      "p90_margin": 562.29,
+      "mean_yield": 3522.2
+    },
+    "kidneybeans": {
+      "mae": 150.29,
+      "std": 137.11,
+      "p90_margin": 366.57,
+      "mean_yield": 463.64
+    },
+    "lentil": {
+      "mae": 172.67,
+      "std": 145.02,
+      "p90_margin": 405.66,
+      "mean_yield": 377.21
+    },
+    "maize": {
+      "mae": 133.74,
+      "std": 94.17,
+      "p90_margin": 266.59,
+      "mean_yield": 1337.78
+    },
+    "mango": {
+      "mae": 136.95,
+      "std": 131.85,
+      "p90_margin": 283.88,
+      "mean_yield": 2112.58
+    },
+    "mothbeans": {
+      "mae": 224.91,
+      "std": 169.75,
+      "p90_margin": 409.07,
+      "mean_yield": 367.76
+    },
+    "mungbean": {
+      "mae": 168.81,
+      "std": 121.83,
+      "p90_margin": 331.17,
+      "mean_yield": 359.57
+    },
+    "onion": {
+      "mae": 339.08,
+      "std": 224.58,
+      "p90_margin": 575.2,
+      "mean_yield": 3863.05
+    },
+    "pigeonpeas": {
+      "mae": 189.14,
+      "std": 119.79,
+      "p90_margin": 334.38,
+      "mean_yield": 487.8
+    },
+    "pomegranate": {
+      "mae": 148.43,
+      "std": 132.99,
+      "p90_margin": 322.32,
+      "mean_yield": 2252.25
+    },
+    "potato": {
+      "mae": 381.39,
+      "std": 300.38,
+      "p90_margin": 684.65,
+      "mean_yield": 3720.04
+    },
+    "rice": {
+      "mae": 196.71,
+      "std": 141.7,
+      "p90_margin": 416.3,
+      "mean_yield": 1139.58
+    },
+    "soybean": {
+      "mae": 149.13,
+      "std": 92.78,
+      "p90_margin": 250.05,
+      "mean_yield": 655.23
+    },
+    "sugarcane": {
+      "mae": 1029.46,
+      "std": 842.68,
+      "p90_margin": 1952.25,
+      "mean_yield": 13310.79
+    },
+    "tomato": {
+      "mae": 287.48,
+      "std": 328.25,
+      "p90_margin": 481.52,
+      "mean_yield": 4715.67
+    },
+    "watermelon": {
+      "mae": 495.34,
+      "std": 682.24,
+      "p90_margin": 1038.66,
+      "mean_yield": 5582.9
+    },
+    "wheat": {
+      "mae": 156.37,
+      "std": 125.99,
+      "p90_margin": 335.85,
+      "mean_yield": 921.79
+    }
+  },
+  "training_date": "2026-10-18T14:15:20Z",
+  "artifact_file": "yield_prediction_gbr.joblib"
+}
