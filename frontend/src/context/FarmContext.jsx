@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { farmService } from '../services/api';
 import { useAuth } from './AuthContext';
 
@@ -12,6 +12,8 @@ export function FarmProvider({ children }) {
   const [isLoadingFarms, setIsLoadingFarms] = useState(false);
   const [isLoadingContext, setIsLoadingContext] = useState(false);
   const [error, setError] = useState(null);
+  const selectedRef = useRef(selectedFarmId);
+  selectedRef.current = selectedFarmId;
 
   // Fetch all farms belonging to farmer
   const fetchFarms = useCallback(async () => {
@@ -24,14 +26,16 @@ export function FarmProvider({ children }) {
         setFarms(res.farms);
         if (res.farms.length > 0) {
           // If no farm selected or currently selected farm is not in list, select first
-          const currentValid = res.farms.some(f => f.id === selectedFarmId);
-          if (!selectedFarmId || !currentValid) {
+          const current = selectedRef.current;
+          const currentValid = res.farms.some(f => f.id === current);
+          if (!current || !currentValid) {
             const firstId = res.farms[0].id;
             setSelectedFarmId(firstId);
             localStorage.setItem('agrivision_selected_farm', firstId);
           }
         } else {
           setSelectedFarmId('');
+          localStorage.removeItem('agrivision_selected_farm');
           setFarmContext(null);
         }
       }
@@ -41,7 +45,7 @@ export function FarmProvider({ children }) {
     } finally {
       setIsLoadingFarms(false);
     }
-  }, [isAuthenticated, selectedFarmId]);
+  }, [isAuthenticated]);
 
   // Fetch full aggregated context for the selected farm
   const fetchContext = useCallback(async (farmId) => {
@@ -49,11 +53,12 @@ export function FarmProvider({ children }) {
     setIsLoadingContext(true);
     try {
       const res = await farmService.getFarmContext(farmId);
-      if (res.success) {
+      if (res.success && selectedRef.current === farmId) {
         setFarmContext(res.farmContext);
       }
     } catch (err) {
       console.error('Error fetching farm context:', err);
+      if (selectedRef.current === farmId) setFarmContext(null);
     } finally {
       setIsLoadingContext(false);
     }
@@ -70,6 +75,7 @@ export function FarmProvider({ children }) {
   }, [isAuthenticated, fetchFarms]);
 
   useEffect(() => {
+    setFarmContext(null);
     if (selectedFarmId) {
       fetchContext(selectedFarmId);
     }

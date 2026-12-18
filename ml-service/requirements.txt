@@ -1,13 +1,19 @@
-fastapi>=0.115.0
-uvicorn>=0.30.0
-pydantic>=2.8.0
-python-multipart>=0.0.9
-numpy>=1.26.0
-pandas>=2.2.0
-scikit-learn>=1.5.0
-joblib>=1.4.0
-scipy>=1.13.0
-xgboost>=2.1.0
-pillow>=10.4.0
-requests>=2.32.0
-onnxruntime>=1.19.0
+# CPU-only PyTorch wheels (the default PyPI torch bundles CUDA and is several GB).
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+fastapi==0.142.2
+uvicorn==0.54.0
+pydantic==2.13.5
+python-multipart==0.0.32
+numpy==2.4.6
+pandas==2.2.3
+# Model artifacts were pickled with scikit-learn 1.5.2; other versions may fail to unpickle.
+scikit-learn==1.5.2
+joblib==1.6.0
+scipy==1.17.1
+# The yield model artifact is a CatBoost pipeline.
+catboost==1.2.10
+pillow==12.3.0
+# Disease classifier (EfficientNet-B0).
+torch==2.14.1+cpu
+torchvision==0.29.1+cpu

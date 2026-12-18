@@ -33,8 +33,7 @@ export default function FarmerAssistant() {
         id: 'init-mr',
         role: 'assistant',
         content: `🙏 **नमस्ते! अ‍ॅग्रीव्हिजन एआय (AgriVision AI) मध्ये आपले स्वागत आहे.**\n\nमी आपला डिजिटल शेती सहाय्यक आहे. आपण मला पिके, रोग, कीड नियंत्रण, खतांची मात्रा, हवामान अंदाज, सिंचन नियोजन, बाजारभाव (APMC दर) किंवा सरकारी योजनांबद्दल कोणताही प्रश्न विचारू शकता.\n\n📷 *रोग निदानासाठी आपण झाडाच्या पानाचा फोटो देखील जोडू शकता.*`,
-        timestamp: new Date().toISOString(),
-        evidence: { source: 'ICAR & महाराष्ट्र कृषी विभाग मार्गदर्शक तत्वे' }
+        timestamp: new Date().toISOString()
       };
     }
     if (lang === 'hi') {
@@ -42,8 +41,7 @@ export default function FarmerAssistant() {
         id: 'init-hi',
         role: 'assistant',
         content: `🙏 **नमस्ते! एग्रीविज़न एआई (AgriVision AI) में आपका स्वागत है।**\n\nमैं आपका स्मार्ट कृषि सहायक हूँ। आप मुझसे फसलों, रोगों, कीट प्रबंधन, उर्वरक की खुराक, मौसम पूर्वानुमान, सिंचाई, मंडी भाव (APMC दर) या किसी भी कृषि विषय पर सवाल पूछ सकते हैं।\n\n📷 *रोग निदान के लिए आप पौधे या पत्ती की फोटो भी अपलोड कर सकते हैं।*`,
-        timestamp: new Date().toISOString(),
-        evidence: { source: 'ICAR एवं कृषि विश्वविद्यालय संस्तुतियां' }
+        timestamp: new Date().toISOString()
       };
     }
     return {
@@ -51,7 +49,6 @@ export default function FarmerAssistant() {
       role: 'assistant',
       content: `🙏 **Namaste! Welcome to AgriVision AI.**\n\nI am your smart farming assistant. Ask me about crops, diseases, fertilizers, weather, irrigation, mandi prices, government schemes, or any farming-related question.\n\n📷 *You can also attach crop leaf or specimen photos for immediate AI computer vision diagnosis.*`,
       timestamp: new Date().toISOString(),
-      evidence: { source: 'ICAR Agronomic Knowledge & Agrometeorology Network' }
     };
   };
 
@@ -259,11 +256,11 @@ export default function FarmerAssistant() {
               <h1 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <span>AgriVision AI Assistant</span>
                 <span className="text-[10px] font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
-                  Real-Time ICAR RAG
+                  Farm-aware assistant
                 </span>
               </h1>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Ground-truth intelligence connected to farm soil records, live Open-Meteo weather, and APMC mandi rates.
+                Answers use your farm's soil records, live Open-Meteo weather, and APMC mandi rates.
               </p>
             </div>
           </div>
@@ -405,10 +402,10 @@ export default function FarmerAssistant() {
                   </div>
 
                   {/* Evidence tag if assistant response */}
-                  {!isUser && msg.evidence && (
+                  {!isUser && msg.evidence?.source && (
                     <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700 text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 font-mono">
                       <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
-                      <span>Source: {msg.evidence.source || 'ICAR Agricultural Knowledge Base'}</span>
+                      <span>Source: {msg.evidence.source}</span>
                     </div>
                   )}
                 </div>

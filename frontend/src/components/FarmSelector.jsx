@@ -61,7 +61,7 @@ export default function FarmSelector() {
           <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 p-1">
             {farms.map((farm) => {
               const isSelected = farm.id === selectedFarmId;
-              const farmAcres = farm.farm_size_acres || farm.total_area_acres || 5;
+              const farmAcres = farm.farm_size_acres ?? farm.total_area_acres ?? null;
               return (
                 <button
                   key={farm.id}
@@ -87,7 +87,7 @@ export default function FarmSelector() {
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-2">
                       <span className="truncate">{farm.location_name}</span>
-                      <span className="font-mono">{farmAcres} Acres</span>
+                      <span className="font-mono">{farmAcres != null ? ` Acres` : 'Area not set'}</span>
                     </div>
                   </div>
 

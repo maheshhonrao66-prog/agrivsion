@@ -14,7 +14,6 @@ const cacheService = require('./services/cacheService');
 const swaggerSpec = require('./swagger');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 
-// Route imports
 const authRoutes = require('./routes/authRoutes');
 const farmRoutes = require('./routes/farmRoutes');
 const aiRoutes = require('./routes/aiRoutes');
@@ -23,133 +22,119 @@ const { authenticateToken } = require('./middleware/auth');
 
 const app = express();
 
-// Security middleware
+// Behind Render / Vercel / any reverse proxy the client IP is in X-Forwarded-For.
+if (config.trustProxy) {
+  const tp = /^\d+$/.test(String(config.trustProxy)) ? Number(config.trustProxy) : config.trustProxy;
+  app.set('trust proxy', tp);
+}
+
 app.use(helmet({
   contentSecurityPolicy: false,
-  hsts: false,
-  crossOriginResourcePolicy: { policy: "cross-origin" }
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
 }));
 
-// CORS configuration
+const localDevOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 app.use(cors({
   origin: (origin, callback) => {
-    // Allow requests with no origin (like mobile apps, curl, or server-to-server)
-    if (!origin) return callback(null, true);
-    const isLocalDevelopmentOrigin = config.env !== 'production' &&
-      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-    const isVercelDomain = /\.vercel\.app$/.test(origin);
-    const isAllowedOrigin = config.corsOrigins.includes('*') ||
-      config.corsOrigins.includes(origin) ||
-      isLocalDevelopmentOrigin ||
-      isVercelDomain;
-
-    if (isAllowedOrigin) {
-      return callback(null, true);
-    }
-    return callback(null, false);
+    if (!origin) return callback(null, true); // curl / server-to-server
+    const allowed = config.corsOrigins.includes('*')
+      || config.corsOrigins.includes(origin)
+      || (!config.isProduction && localDevOrigin.test(origin))
+      || (config.corsOriginRegex && config.corsOriginRegex.test(origin));
+    return callback(null, Boolean(allowed));
   },
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
 }));
 
-// Rate limiting
 const limiter = rateLimit({
   windowMs: config.rateLimit.windowMs,
-  max: config.rateLimit.max,
-  message: { success: false, error: 'Too many requests from this IP. Please try again after 15 minutes.' },
+  limit: config.rateLimit.max,
+  message: { success: false, error: 'Too many requests from this IP. Please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
 });
 app.use('/api', limiter);
 
-// Request parsing
-app.use(express.json({ limit: '20mb' }));
-app.use(express.urlencoded({ extended: true, limit: '20mb' }));
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
-// Logging
 if (config.env !== 'test') {
-  app.use(morgan('dev'));
+  app.use(morgan(config.isProduction ? 'combined' : 'dev'));
 }
 
-// Serve uploaded imagery statically
-app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
+// Uploaded imagery. Files are stored with an extension derived from their real content type.
+app.use('/uploads', express.static(config.storage.uploadDir, {
+  setHeaders: (res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'");
+  },
+}));
 
-// Swagger API Documentation
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
-// Health Check Endpoints
-app.get('/health', async (req, res) => {
+app.get('/health', (req, res) => {
   res.json({
     status: 'healthy',
     timestamp: new Date().toISOString(),
     service: 'AgriVision Backend API',
-    version: '1.0.0',
-    port: config.port,
+    version: '2.0.0',
   });
 });
 
 app.get('/api/health', async (req, res) => {
-  let dbStatus = 'healthy';
-  let mlServiceStatus = 'offline';
-
-  // Check DB
+  let dbStatus;
   try {
     await db.query('SELECT 1');
-    dbStatus = db.isPgConnected() ? 'connected (PostgreSQL)' : 'connected (Embedded Persistent Store)';
-  } catch (e) {
-    dbStatus = 'degraded';
+    dbStatus = db.getDriver() === 'pg' ? 'connected (PostgreSQL)' : 'connected (embedded PGlite)';
+  } catch {
+    dbStatus = 'unavailable';
   }
 
-  // Check ML Service
+  let mlServiceStatus = 'offline';
+  let mlModels = null;
   try {
-    const mlHealth = await axios.get(`${config.mlServiceUrl}/health`, { timeout: 1500 });
-    if (mlHealth.status === 200) {
-      mlServiceStatus = mlHealth.data?.status === 'degraded'
-        ? 'degraded (FastAPI ML Service; one or more models unavailable)'
-        : 'connected (FastAPI ML Service)';
-    }
+    const mlHealth = await axios.get(`${config.mlServiceUrl}/health`, { timeout: 3000 });
+    mlModels = mlHealth.data?.models_status || mlHealth.data?.models || null;
+    mlServiceStatus = mlHealth.data?.status === 'degraded' ? 'degraded' : 'connected';
   } catch {
-    mlServiceStatus = 'offline / awaiting startup';
+    mlServiceStatus = 'offline';
   }
 
   res.json({
-    status: dbStatus === 'degraded' || mlServiceStatus.startsWith('offline') || mlServiceStatus.startsWith('degraded')
-      ? 'degraded' : 'healthy',
+    status: dbStatus === 'unavailable' || mlServiceStatus !== 'connected' ? 'degraded' : 'healthy',
     timestamp: new Date().toISOString(),
     components: {
       api: 'healthy',
       database: dbStatus,
       mlService: mlServiceStatus,
-      cache: cacheService.isRedisReady ? 'connected (Redis)' : 'in-memory active',
-      storage: 'ready (MinIO / Local Storage)',
+      mlModels,
+      cache: cacheService.isRedisReady ? 'Redis' : 'in-memory',
+      marketData: config.market.dataGovApiKey ? 'Agmarknet (data.gov.in) configured' : 'not configured (set DATA_GOV_IN_API_KEY)',
     },
-    evidenceIntegrity: 'STRICT_EVIDENCE_FIRST (Zero Hallucinated Numbers)',
   });
 });
 
-// Mount Application Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/farms', farmRoutes);
 app.use('/api/ai', aiRoutes);
 
-// Notification routes
 app.get('/api/notifications', authenticateToken, notificationController.getNotifications);
 app.put('/api/notifications/:id/read', authenticateToken, notificationController.markAsRead);
 
-// Serve static frontend production build if available
+// Serve the frontend build when it is co-located (single-host deployments).
 const frontendDistPath = path.resolve(__dirname, '../../frontend/dist');
 if (fs.existsSync(frontendDistPath)) {
   app.use(express.static(frontendDistPath));
   app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api') || req.path.startsWith('/uploads') || req.path.startsWith('/health') || req.path.startsWith('/api-docs')) {
+    if (req.path.startsWith('/api') || req.path.startsWith('/uploads') || req.path.startsWith('/health')) {
       return next();
     }
     res.sendFile(path.join(frontendDistPath, 'index.html'));
   });
 }
 
-// Error Handling
 app.use(notFoundHandler);
 app.use(errorHandler);
 

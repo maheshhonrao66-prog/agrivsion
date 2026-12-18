@@ -160,7 +160,7 @@ export default function FarmingCalendar() {
                 Farm Management Plan
               </span>
               <span className="text-slate-300 dark:text-slate-700">•</span>
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">ICAR & FAO-56 Phenology</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">Crop-stage estimates</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight mt-1">
               Farm Calendar & Operations

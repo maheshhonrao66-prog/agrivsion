@@ -1,77 +1,38 @@
 const fs = require('fs');
 const path = require('path');
 const { v4: uuidv4 } = require('uuid');
+const FileType = require('file-type');
 const config = require('../config');
+const { HttpError } = require('../middleware/errorHandler');
 
-// Ensure local uploads directory exists
 const uploadDir = config.storage.uploadDir;
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
+fs.mkdirSync(uploadDir, { recursive: true });
 
-// Allowed MIME types for agricultural imagery
-const ALLOWED_MIME_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp'
-];
-const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB limit
+// Detected (magic-byte) type -> stored extension. The client-supplied name/MIME is never trusted.
+const ALLOWED = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 
 class StorageService {
-  constructor() {
-    this.isMinioReady = false;
-    // We can also initialize AWS S3 client if MinIO is running
-  }
-
-  validateFile(file) {
-    if (!file) {
-      throw new Error('No image file uploaded');
+  /** Validates by content and returns the detected MIME type. */
+  async validateFile(file) {
+    if (!file || !file.buffer || !file.buffer.length) throw new HttpError(400, 'No image file uploaded.');
+    if (file.size > config.storage.maxFileBytes) {
+      throw new HttpError(400, `File exceeds the ${config.storage.maxFileBytes / (1024 * 1024)}MB limit.`);
     }
-    if (!ALLOWED_MIME_TYPES.includes(file.mimetype)) {
-      throw new Error(`Invalid file type ${file.mimetype}. Only JPEG, PNG, and WebP images are supported.`);
+    const detected = await FileType.fromBuffer(file.buffer);
+    if (!detected || !ALLOWED[detected.mime]) {
+      throw new HttpError(400, 'Unsupported file. Upload a JPEG, PNG or WebP image.');
     }
-    if (file.size > MAX_FILE_SIZE) {
-      throw new Error(`File size exceeds 10MB limit (uploaded: ${(file.size / (1024 * 1024)).toFixed(2)}MB)`);
-    }
-    return true;
+    return detected.mime;
   }
 
   async saveFile(file, category = 'scans') {
-    this.validateFile(file);
-
-    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
-    const filename = `${category}-${Date.now()}-${uuidv4()}${ext}`;
+    const mime = await this.validateFile(file);
+    const safeCategory = String(category).replace(/[^a-z0-9_-]/gi, '') || 'scans';
+    const filename = `${safeCategory}-${Date.now()}-${uuidv4()}${ALLOWED[mime]}`;
     const targetPath = path.join(uploadDir, filename);
-
-    // Write file buffer to storage
     await fs.promises.writeFile(targetPath, file.buffer);
-
-    // Return public relative or absolute URL
-    const fileUrl = `/uploads/${filename}`;
-    return {
-      filename,
-      filepath: targetPath,
-      url: fileUrl,
-      size: file.size,
-      mimetype: file.mimetype,
-    };
-  }
-
-  async getFileStream(filename) {
-    const targetPath = path.join(uploadDir, filename);
-    if (!fs.existsSync(targetPath)) {
-      throw new Error('File not found');
-    }
-    return fs.createReadStream(targetPath);
-  }
-
-  async deleteFile(filename) {
-    const targetPath = path.join(uploadDir, filename);
-    if (fs.existsSync(targetPath)) {
-      await fs.promises.unlink(targetPath);
-      return true;
-    }
-    return false;
+    file.mimetype = mime; // use the detected type downstream
+    return { filename, filepath: targetPath, url: `/uploads/${filename}`, size: file.size, mimetype: mime };
   }
 }
 

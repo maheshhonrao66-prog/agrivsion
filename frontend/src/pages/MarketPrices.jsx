@@ -77,9 +77,10 @@ export default function MarketPrices() {
     ? Math.max(...observations.map(o => Number(o.modal_price || 0)))
     : 0;
 
+  const latestObs = forecast?.latest_observation || null;
   const currentPrice = forecast?.available === true
-    ? (forecast.current_price_inr_per_quintal || forecast.currentModalPrice || null)
-    : null;
+    ? (forecast.current_price_inr_per_quintal ?? forecast.currentModalPrice ?? null)
+    : (latestObs?.modal_price ?? null);
   const currentPricePerKg = currentPrice ? (currentPrice / 100).toFixed(1) : null;
   const isTrendBullish = forecast?.trend_direction?.toLowerCase().includes('bullish') || 
                          forecast?.trend_direction?.toLowerCase().includes('upward') ||
@@ -99,13 +100,13 @@ export default function MarketPrices() {
                 Market & Economics Intelligence
               </span>
               <span className="text-slate-300">•</span>
-              <span className="text-xs text-slate-500 font-mono">APMC Agmarknet & Econometric Trajectory</span>
+              <span className="text-xs text-slate-500 font-mono">Agmarknet (data.gov.in) mandi records</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">
               APMC Mandi Wholesale Rates & 14-Day Price Outlook
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Verified daily arrivals, regional wholesale modal prices, and econometric price trajectories with conformal bounds.
+              Modal prices reported by APMC mandis, with a simple 14-day statistical trend when at least 8 days of records exist.
             </p>
           </div>
 
@@ -168,13 +169,16 @@ export default function MarketPrices() {
           </div>
           <p className="mt-1 leading-relaxed text-slate-700">
             {forecast?.available !== true
-              ? 'No verified market history is available for this commodity.'
+              ? (forecast?.error || 'No market history is available for this commodity.')
               : isTrendBullish
-              ? `Wholesale demand for ${commodity} is projecting an upward trend over the next 14 days. If on-farm storage is secure, holding inventory for 5-7 days may capture stronger price realization.`
+              ? `Recent modal prices for ${commodity} show a rising trend. If you can store the produce safely, staggering sales may help - but check local mandi rates before deciding.`
               : isTrendBearish
-              ? `Regional arrivals are increasing and modal prices are easing. Stagger sales over the next few days to mitigate downward pressure.`
-              : `Current mandi prices for ${commodity} are holding steady within seasonal baseline margins. Sell in normal operational tranches.`}
+              ? `Recent modal prices for ${commodity} are easing. Consider staggering sales rather than selling everything at once.`
+              : `No clear trend in recent ${commodity} prices - the projected change is within normal day-to-day variation.`}
           </p>
+          {forecast?.disclaimer && (
+            <p className="mt-1 text-[11px] text-slate-500">{forecast.disclaimer}</p>
+          )}
         </div>
       </div>
 
@@ -182,15 +186,15 @@ export default function MarketPrices() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-1">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Benchmark APMC Rate</span>
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Latest Modal Price</span>
             <Store className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="text-2xl font-black text-slate-900">
             {currentPrice === null ? 'Unavailable' : `₹${Number(currentPrice).toLocaleString('en-IN')}`}
           </div>
           <div className="text-xs font-semibold text-emerald-700 flex items-center gap-1">
-            <span>{currentPricePerKg === null ? 'No active price record' : `₹${currentPricePerKg} / kg`}</span>
-            {currentPrice !== null && <span className="text-slate-400 font-normal">• per quintal (100 kg)</span>}
+            <span>{currentPricePerKg === null ? 'No price record' : `₹${currentPricePerKg} / kg`}</span>
+            {currentPrice !== null && <span className="text-slate-400 font-normal">• per quintal{latestObs?.date ? `, ${latestObs.date}` : ''}{latestObs?.mandi ? `, ${latestObs.mandi}` : ''}</span>}
           </div>
         </div>
 
@@ -210,7 +214,7 @@ export default function MarketPrices() {
             </span>
           </div>
           <div className="text-xs text-slate-500">
-            {forecast?.available === true ? 'Econometric drift & mean-reversion projection' : 'Awaiting market records'}
+            {forecast?.available === true ? 'Linear trend on recent observed prices' : 'Needs at least 8 days of records'}
           </div>
         </div>
 
@@ -220,10 +224,10 @@ export default function MarketPrices() {
             <ShieldCheck className="w-4 h-4 text-amber-600" />
           </div>
           <div className="text-2xl font-black text-amber-700">
-            {maxMandiPrice > 0 ? `₹${maxMandiPrice.toLocaleString('en-IN')}` : '₹2,650'}
+            {maxMandiPrice > 0 ? `₹${maxMandiPrice.toLocaleString('en-IN')}` : '—'}
           </div>
           <div className="text-xs text-slate-500">
-            {maxMandiPrice > 0 ? 'Top rate across reporting APMCs' : 'Benchmark modal price'}
+            {maxMandiPrice > 0 ? 'Top modal rate across reporting mandis' : 'No mandi records'}
           </div>
         </div>
       </div>
@@ -234,10 +238,10 @@ export default function MarketPrices() {
           <div>
             <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2 uppercase tracking-wider">
               <span>Price Trajectory for {commodity}</span>
-              <span className="text-xs font-normal text-slate-500 lowercase">(30 days observed + 14 days projected)</span>
+              <span className="text-xs font-normal text-slate-500 lowercase">(observed + 14 days projected)</span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              APMC historical wholesale records with expanding 95% conformal prediction bands.
+              Observed mandi modal prices; the dashed line is a linear-trend projection with a 95% prediction band.
             </p>
           </div>
 
@@ -283,12 +287,10 @@ export default function MarketPrices() {
 
       {/* Model & Data Provenance Panel */}
       <DataSourcePanel
-        title="Market Econometric Model Architecture"
-        modelName="Agmarknet Time-Series Drift-Volatility Econometric Forecaster"
-        algorithm="Seasonal Harmonic Drift with Mean-Reversion and 95% Conformal Prediction Intervals"
-        version="3.0.0"
-        datasetSource="Government of India Directorate of Marketing & Inspection (Agmarknet) & APMC Mandi Daily Bulletins"
-        agronomicSource="Commission for Agricultural Costs and Prices (CACP) Minimum Support Price Guidelines"
+        title="How this price outlook is calculated"
+        modelName="Linear price trend"
+        algorithm={forecast?.model_metrics?.algorithm || 'OLS linear trend on daily median modal price, 95% prediction band'}
+        datasetSource="Agmarknet daily mandi prices via data.gov.in (requires DATA_GOV_IN_API_KEY on the server)"
       />
     </div>
   );

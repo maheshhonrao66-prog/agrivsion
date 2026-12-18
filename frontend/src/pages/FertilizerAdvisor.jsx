@@ -12,6 +12,7 @@ import StatusBadge from '../components/StatusBadge';
 import DataSourcePanel from '../components/DataSourcePanel';
 import AnalysisProgress from '../components/AnalysisProgress';
 import ErrorAlert from '../components/ErrorAlert';
+import ResultNotes from '../components/ResultNotes';
 
 export default function FertilizerAdvisor() {
   const { selectedFarmId, farmContext, selectedFarm } = useFarm();
@@ -24,7 +25,7 @@ export default function FertilizerAdvisor() {
     farm_id: selectedFarmId || '',
     crop_name: activeCrop?.cropName || '',
     target_yield_kg_per_acre: activeCrop?.targetYieldKg ?? '',
-    area_acres: activeCrop?.areaAcres ?? selectedFarm?.total_area_acres ?? '',
+    area_acres: activeCrop?.areaAcres ?? farmContext?.farmSizeAcres ?? '',
     growth_stage: activeCrop?.growthStage || '',
     soil_nitrogen_kg_ha: soil?.n ?? soil?.nitrogen ?? '',
     soil_phosphorus_kg_ha: soil?.p ?? soil?.phosphorus ?? '',
@@ -39,7 +40,7 @@ export default function FertilizerAdvisor() {
         farm_id: selectedFarmId || prev.farm_id,
         crop_name: activeCrop?.cropName || prev.crop_name,
         target_yield_kg_per_acre: activeCrop?.targetYieldKg ?? prev.target_yield_kg_per_acre,
-        area_acres: activeCrop?.areaAcres ?? selectedFarm?.total_area_acres ?? prev.area_acres,
+        area_acres: activeCrop?.areaAcres ?? farmContext?.farmSizeAcres ?? prev.area_acres,
         growth_stage: activeCrop?.growthStage || prev.growth_stage,
         soil_nitrogen_kg_ha: soil?.n ?? soil?.nitrogen ?? prev.soil_nitrogen_kg_ha,
         soil_phosphorus_kg_ha: soil?.p ?? soil?.phosphorus ?? prev.soil_phosphorus_kg_ha,
@@ -54,31 +55,23 @@ export default function FertilizerAdvisor() {
 
   const mutation = useMutation({
     mutationFn: (params) => aiService.adviseFertilizer(params),
-    onSuccess: (res) => {
-      if (res.success || res.fertilizer_recommendation || res.fertilizerPlan) {
-        setResult(res);
-        setErrorMsg('');
-      } else {
-        setErrorMsg(res.error || 'Failed to compute fertilizer dosage.');
-      }
-    },
-    onError: (err) => {
-      const msg = err.response?.data?.message || err.response?.data?.error || err.message || 'Fertilizer calculation engine offline.';
-      setErrorMsg(msg);
-    },
+    onSuccess: (res) => { setResult(res); setErrorMsg(''); },
+    onError: (err) => { setResult(null); setErrorMsg(err.message); },
   });
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    const num = (v) => (v === '' || v === null || v === undefined ? undefined : parseFloat(v));
     mutation.mutate({
-      ...formData,
       farm_id: selectedFarmId || undefined,
-      area_acres: parseFloat(formData.area_acres) || 1.0,
-      target_yield_kg_per_acre: parseFloat(formData.target_yield_kg_per_acre) || 1000,
-      soil_nitrogen_kg_ha: formData.soil_nitrogen_kg_ha !== '' ? parseFloat(formData.soil_nitrogen_kg_ha) : undefined,
-      soil_phosphorus_kg_ha: formData.soil_phosphorus_kg_ha !== '' ? parseFloat(formData.soil_phosphorus_kg_ha) : undefined,
-      soil_potassium_kg_ha: formData.soil_potassium_kg_ha !== '' ? parseFloat(formData.soil_potassium_kg_ha) : undefined,
-      soil_ph: formData.soil_ph !== '' ? parseFloat(formData.soil_ph) : 6.8,
+      crop_name: formData.crop_name,
+      growth_stage: formData.growth_stage,
+      area_acres: num(formData.area_acres),
+      target_yield_q_per_acre: num(formData.target_yield_kg_per_acre) !== undefined ? num(formData.target_yield_kg_per_acre) / 100 : undefined,
+      soil_nitrogen_kg_ha: num(formData.soil_nitrogen_kg_ha),
+      soil_phosphorus_kg_ha: num(formData.soil_phosphorus_kg_ha),
+      soil_potassium_kg_ha: num(formData.soil_potassium_kg_ha),
+      soil_ph: num(formData.soil_ph),
     });
   };
 
@@ -106,13 +99,13 @@ export default function FertilizerAdvisor() {
                 Nutrient Management Suite
               </span>
               <span className="text-slate-300">•</span>
-              <span className="text-xs text-slate-500 font-mono">ICAR-AICRP STCR Formulations</span>
+              <span className="text-xs text-slate-500 font-mono">STCR targeted-yield equations</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">
-              Scientific Fertilizer Prescription Advisor
+              Fertilizer Advisor
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Calculates targeted-yield nutrient requirements and split fertilizer dosages based on verified ICAR STCR stoichiometry.
+              Calculates N, P₂O₅ and K₂O needs from your soil test and target yield with Soil Test Crop Response (STCR) equations, then converts them to urea, DAP and MOP. Constants are generic for some crops; confirm with your soil-testing lab.
             </p>
           </div>
 
@@ -148,7 +141,10 @@ export default function FertilizerAdvisor() {
                 <option value="Tomato">Tomato</option>
                 <option value="Wheat">Wheat</option>
                 <option value="Cotton">Cotton</option>
-                <option value="Rice (Paddy)">Rice (Paddy)</option>
+                <option value="Rice">Rice (Paddy)</option>
+                <option value="Onion">Onion</option>
+                <option value="Chickpea">Chickpea</option>
+                <option value="Groundnut">Groundnut</option>
                 <option value="Soybean">Soybean</option>
                 <option value="Maize">Maize</option>
                 <option value="Sugarcane">Sugarcane</option>
@@ -274,13 +270,12 @@ export default function FertilizerAdvisor() {
 
       {mutation.isPending && (
         <AnalysisProgress
-          title="Calculating ICAR-AICRP STCR Targeted Yield Prescription"
-          currentStep={3}
+          title="Calculating fertilizer plan"
+          currentStep={2}
           steps={[
-            'Validating soil test measurements (N, P, K, pH) and target yield',
-            'Applying ICAR Soil Test Crop Response targeted yield equations',
-            'Computing stoichiometric split dosage for Urea, DAP, and MOP',
-            'Integrating secondary micronutrients and biofertilizer synergy',
+            'Checking soil test values and target yield',
+            'Applying STCR targeted-yield equations',
+            'Converting nutrients to urea, DAP and MOP',
           ]}
         />
       )}
@@ -288,6 +283,7 @@ export default function FertilizerAdvisor() {
       {/* Results Screen */}
       {result && (
         <div className="space-y-6">
+          <ResultNotes warnings={[...(result.warnings || []), result.rule_note].filter(Boolean)} />
           {/* Commercial 50-kg Bags Cards */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -296,7 +292,7 @@ export default function FertilizerAdvisor() {
                   Recommended Commercial Fertilizer Prescription
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Total requirement for {formData.area_acres} Acres to achieve {formData.target_yield_kg_per_acre} kg/acre target yield
+                  Total for {result.farm_area_acres} acres at a target of {result.target_yield_q_per_acre} q/acre
                 </p>
               </div>
 
@@ -362,7 +358,7 @@ export default function FertilizerAdvisor() {
                 <div className="text-base font-bold text-slate-900">
                   {nutrientNeeds.nitrogen_n ?? '—'} kg (calculated demand)
                 </div>
-                <div className="text-slate-500 text-[11px]">Soil test: {formData.soil_nitrogen_kg_ha} kg/ha</div>
+                <div className="text-slate-500 text-[11px]">Soil test: {result.soil_inputs_used?.soil_n_kg_ha} kg/ha</div>
               </div>
 
               <div className="p-3 bg-slate-50 rounded-lg border border-slate-100 space-y-1">
@@ -370,7 +366,7 @@ export default function FertilizerAdvisor() {
                 <div className="text-base font-bold text-slate-900">
                   {nutrientNeeds.phosphorus_p2o5 ?? '—'} kg (calculated demand)
                 </div>
-                <div className="text-slate-500 text-[11px]">Soil test: {formData.soil_phosphorus_kg_ha} kg/ha</div>
+                <div className="text-slate-500 text-[11px]">Soil test: {result.soil_inputs_used?.soil_p_kg_ha} kg/ha</div>
               </div>
 
               <div className="p-3 bg-slate-50 rounded-lg border border-slate-100 space-y-1">
@@ -378,7 +374,7 @@ export default function FertilizerAdvisor() {
                 <div className="text-base font-bold text-slate-900">
                   {nutrientNeeds.potassium_k2o ?? '—'} kg (calculated demand)
                 </div>
-                <div className="text-slate-500 text-[11px]">Soil test: {formData.soil_potassium_kg_ha} kg/ha</div>
+                <div className="text-slate-500 text-[11px]">Soil test: {result.soil_inputs_used?.soil_k_kg_ha} kg/ha</div>
               </div>
             </div>
           </div>
@@ -388,13 +384,13 @@ export default function FertilizerAdvisor() {
             <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider pb-3 border-b border-slate-100 flex items-center justify-between">
               <span>Scientific Split Application & Timing Protocol</span>
               <span className="text-xs font-normal text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                Stage: {formData.growth_stage || 'Active Stage'}
+                Stage: {result.growth_stage}
               </span>
             </h3>
             <div className="p-3.5 bg-emerald-50/70 border border-emerald-100 rounded-xl space-y-1">
               <div className="text-xs font-bold text-emerald-900">Current Stage Action:</div>
               <p className="text-xs text-emerald-800 leading-relaxed">
-                {result?.fertilizer_recommendation?.stage_application?.action_note || 'Follow recommended split schedule.'}
+                {result?.fertilizer_recommendation?.stage_application?.action_note || '—'}
               </p>
             </div>
             {result?.fertilizer_recommendation?.application_guidance && (
@@ -425,7 +421,7 @@ export default function FertilizerAdvisor() {
               {result?.fertilizer_recommendation?.recommended_biofertilizers?.length > 0 && (
                 <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-3">
                   <div className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                    <span>🌱 Certified Biofertilizer Inoculants</span>
+                    <span>🌱 Biofertilizers</span>
                   </div>
                   <ul className="text-xs text-slate-700 space-y-2">
                     {result.fertilizer_recommendation.recommended_biofertilizers.map((b, idx) => (
@@ -441,20 +437,19 @@ export default function FertilizerAdvisor() {
 
           {/* Model & Agronomic Rule Provenance */}
           <DataSourcePanel
-            title="Agronomic Model Architecture & Provenance"
-            modelName="ICAR-AICRP Soil Test Crop Response (STCR) Engine"
-            algorithm="Deterministic STCR targeted yield equations + elemental stoichiometry balancing"
-            version="3.0.0"
-            datasetSource="ICAR-AICRP STCR National Database & State Agricultural University Calibration"
-            agronomicSource="ICAR Indian Institute of Soil Science (IISS) & CReSA"
+            title="Method and inputs"
+            modelName={result.methodology || 'STCR targeted-yield equations'}
+            algorithm={result.rule_source === 'crop-specific' ? 'Crop-specific constants' : 'Generic constants'}
+            datasetSource="Constants stored in the ML service rule file; capped at agronomic upper limits"
             inputsUsed={{
-              Crop: formData.crop_name,
-              Area: `${formData.area_acres} Acres`,
-              TargetYield: `${formData.target_yield_kg_per_acre} kg/acre`,
-              SoilN: `${formData.soil_nitrogen_kg_ha} kg/ha`,
-              SoilP: `${formData.soil_phosphorus_kg_ha} kg/ha`,
-              SoilK: `${formData.soil_potassium_kg_ha} kg/ha`,
-              SoilpH: formData.soil_ph,
+              Crop: result.crop,
+              Area: `${result.farm_area_acres} acres`,
+              'Target yield': `${result.target_yield_q_per_acre} q/acre`,
+              'Soil N': `${result.soil_inputs_used?.soil_n_kg_ha} kg/ha`,
+              'Soil P': `${result.soil_inputs_used?.soil_p_kg_ha} kg/ha`,
+              'Soil K': `${result.soil_inputs_used?.soil_k_kg_ha} kg/ha`,
+              'Soil pH': result.soil_inputs_used?.soil_ph,
+              ...(result.evidence?.soilSource ? { 'Soil data': result.evidence.soilSource } : {}),
             }}
           />
         </div>

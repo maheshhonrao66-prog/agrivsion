@@ -14,70 +14,7 @@ import StatusBadge from '../components/StatusBadge';
 import DataSourcePanel from '../components/DataSourcePanel';
 import AnalysisProgress from '../components/AnalysisProgress';
 import ErrorAlert from '../components/ErrorAlert';
-
-// Verified agro-climatic presets with ICAR & State Agricultural University soil-rainfall profiles
-const REGIONAL_AGRO_PRESETS = [
-  {
-    name: 'Panvel & Rasayani',
-    zone: 'North Konkan Coastal Alluvium',
-    soil_nitrogen: 190,
-    soil_phosphorus: 22,
-    soil_potassium: 210,
-    soil_ph: 6.4,
-    rainfall_mm: 3050,
-    temperature_c: 28.0,
-    humidity_pct: 82,
-    description: 'Raigad coastal plains with high monsoon rainfall and slightly acidic alluvial clay loam.'
-  },
-  {
-    name: 'Karjat & Khopoli',
-    zone: 'Western Ghats Foothills & Valley',
-    soil_nitrogen: 210,
-    soil_phosphorus: 25,
-    soil_potassium: 230,
-    soil_ph: 6.2,
-    rainfall_mm: 3250,
-    temperature_c: 27.5,
-    humidity_pct: 84,
-    description: 'Western Ghats transition zone with heavy precipitation, lateritic soils, and high river humidity.'
-  },
-  {
-    name: 'Pune & Baramati',
-    zone: 'Western Maharashtra Transition Zone',
-    soil_nitrogen: 220,
-    soil_phosphorus: 28,
-    soil_potassium: 260,
-    soil_ph: 7.4,
-    rainfall_mm: 750,
-    temperature_c: 26.0,
-    humidity_pct: 62,
-    description: 'Deccan plateau with medium-deep black soil (Vertisols) and moderate seasonal rainfall.'
-  },
-  {
-    name: 'Nashik',
-    zone: 'North Maharashtra Horticultural Belt',
-    soil_nitrogen: 230,
-    soil_phosphorus: 32,
-    soil_potassium: 290,
-    soil_ph: 7.0,
-    rainfall_mm: 820,
-    temperature_c: 25.0,
-    humidity_pct: 60,
-    description: 'High potassium and phosphorus red/black loams ideal for viticulture and vegetable crops.'
-  },
-  {
-    name: 'Vidarbha (Nagpur)',
-    zone: 'Eastern Maharashtra Black Cotton Soil',
-    soil_nitrogen: 240,
-    soil_phosphorus: 30,
-    soil_potassium: 280,
-    soil_ph: 7.2,
-    rainfall_mm: 1050,
-    temperature_c: 29.0,
-    humidity_pct: 58,
-    description: 'Deep black cotton soils with high moisture retention and sub-humid continental climate.'
-  }
-];
+import ResultNotes from '../components/ResultNotes';
 
 export default function CropRecommendation() {
   const { selectedFarmId, farmContext, selectedFarm } = useFarm();
@@ -85,73 +22,36 @@ export default function CropRecommendation() {
 
   const soil = farmContext?.soil;
 
-  // Form parameters initialized from Farm Context
-  const [formData, setFormData] = useState({
-    farm_id: selectedFarmId || '',
-    soil_nitrogen: soil?.n ?? soil?.nitrogen ?? 210,
-    soil_phosphorus: soil?.p ?? soil?.phosphorus ?? 25,
-    soil_potassium: soil?.k ?? soil?.potassium ?? 230,
-    soil_ph: soil?.ph ?? soil?.pH ?? 6.5,
-    rainfall_mm: 1200,
-    temperature_c: 27.0,
-    humidity_pct: 75,
-    irrigation_available: true,
+  const blankFromSoil = (sl) => ({
+    soil_nitrogen: sl?.n ?? '',
+    soil_phosphorus: sl?.p ?? '',
+    soil_potassium: sl?.k ?? '',
+    soil_ph: sl?.ph ?? '',
+    rainfall_mm: '',
+    temperature_c: '',
+    humidity_pct: '',
   });
-
-  const [activePreset, setActivePreset] = useState(null);
+  const [formData, setFormData] = useState(() => blankFromSoil(soil));
 
   useEffect(() => {
-    if (farmContext?.soil) {
-      setFormData(prev => ({
-        ...prev,
-        farm_id: selectedFarmId || prev.farm_id,
-        soil_nitrogen: farmContext.soil.n ?? farmContext.soil.nitrogen ?? prev.soil_nitrogen,
-        soil_phosphorus: farmContext.soil.p ?? farmContext.soil.phosphorus ?? prev.soil_phosphorus,
-        soil_potassium: farmContext.soil.k ?? farmContext.soil.potassium ?? prev.soil_potassium,
-        soil_ph: farmContext.soil.ph ?? farmContext.soil.pH ?? prev.soil_ph,
-      }));
-    }
-  }, [farmContext, selectedFarmId]);
+    setFormData(blankFromSoil(farmContext?.soil));
+    setResult(null);
+  }, [farmContext]);
 
   const [result, setResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
 
   const mutation = useMutation({
     mutationFn: (params) => aiService.recommendCrop(params),
-    onSuccess: (res) => {
-      const rec = res.recommendation || res;
-      if (res.success || rec.top_crop || rec.recommended_crops || rec.recommendations) {
-        setResult(rec);
-        setErrorMsg('');
-      } else {
-        setErrorMsg(res.error || 'Failed to calculate crop suitability ranking.');
-      }
-    },
-    onError: (err) => {
-      setErrorMsg(err.message || 'Crop recommendation pipeline offline.');
-    },
+    onSuccess: (res) => { setResult(res); setErrorMsg(''); },
+    onError: (err) => { setResult(null); setErrorMsg(err.message); },
   });
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    mutation.mutate({
-      ...formData,
-      farm_id: selectedFarmId,
-    });
-  };
-
-  const handleApplyPreset = (preset) => {
-    setActivePreset(preset.name);
-    setFormData(prev => ({
-      ...prev,
-      soil_nitrogen: preset.soil_nitrogen,
-      soil_phosphorus: preset.soil_phosphorus,
-      soil_potassium: preset.soil_potassium,
-      soil_ph: preset.soil_ph,
-      rainfall_mm: preset.rainfall_mm,
-      temperature_c: preset.temperature_c,
-      humidity_pct: preset.humidity_pct,
-    }));
+    const payload = { farm_id: selectedFarmId || undefined };
+    for (const [k, v] of Object.entries(formData)) if (v !== '' && v !== null && v !== undefined) payload[k] = Number(v);
+    mutation.mutate(payload);
   };
 
   const rawList = result?.recommendations || result?.recommended_crops || [];
@@ -181,51 +81,22 @@ export default function CropRecommendation() {
                 Crop Intelligence Suite
               </span>
               <span className="text-slate-300">•</span>
-              <span className="text-xs text-slate-500 font-mono">Calibrated Random Forest Ensemble v3.0</span>
+              <span className="text-xs text-slate-500 font-mono">Random forest classifier</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">
-              Agronomic Crop Suitability & Ranking Engine
+              Crop Recommendation
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Evaluates multi-nutrient soil test values, local rainfall bands, and microclimate to rank optimal crops for {selectedFarm?.name || 'your farm'}.
+              Ranks crops whose training examples best match your soil test and climate. Leave temperature and humidity blank to use live weather at {selectedFarm?.name || 'your farm'}. The model was trained on a public crop-recommendation dataset, so treat the ranking as a starting point and check with local advisers.
             </p>
           </div>
 
           <div className="flex items-center gap-2 text-xs text-slate-500 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span>Farm Context Synced</span>
+            <span className={`w-2 h-2 rounded-full ${soil ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+            <span>{soil ? `Soil test from ${String(soil.sampleDate || '').slice(0, 10)}` : 'No soil test on file'}</span>
           </div>
         </div>
 
-        {/* Regional Quick-Preset Bar */}
-        <div className="mt-4 pt-4 border-t border-slate-100 space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-600">
-            <span className="font-semibold text-slate-700 flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Select Agro-Climatic Zone Preset:</span>
-            </span>
-            <span className="text-[11px] text-slate-400">Loads verified regional soil & climate profile</span>
-          </div>
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            {REGIONAL_AGRO_PRESETS.map((preset) => {
-              const isSelected = activePreset === preset.name;
-              return (
-                <button
-                  key={preset.name}
-                  type="button"
-                  onClick={() => handleApplyPreset(preset)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors border ${
-                    isSelected
-                      ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
-                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                  }`}
-                >
-                  {preset.name}
-                </button>
-              );
-            })}
-          </div>
-        </div>
       </div>
 
       {errorMsg && <ErrorAlert message={errorMsg} onRetry={() => setErrorMsg('')} />}
@@ -236,7 +107,7 @@ export default function CropRecommendation() {
           <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
             <span>Soil Nutrients & Microclimatic Parameters</span>
           </h2>
-          <span className="text-xs text-slate-400">Measured lab values or regional agronomic norms</span>
+          <span className="text-xs text-slate-400">Enter measured values; ranges shown are what the model was trained on</span>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -249,9 +120,9 @@ export default function CropRecommendation() {
                 <input
                   type="number"
                   required
+                  min="0" max="148" title="Model range 0–148"
                   value={formData.soil_nitrogen}
                   onChange={(e) => {
-                    setActivePreset(null);
                     setFormData({ ...formData, soil_nitrogen: (e.target.value === '' ? '' : Number(e.target.value)) });
                   }}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold text-slate-900 pr-14"
@@ -268,9 +139,9 @@ export default function CropRecommendation() {
                 <input
                   type="number"
                   required
+                  min="0" max="153" title="Model range 0–153"
                   value={formData.soil_phosphorus}
                   onChange={(e) => {
-                    setActivePreset(null);
                     setFormData({ ...formData, soil_phosphorus: (e.target.value === '' ? '' : Number(e.target.value)) });
                   }}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold text-slate-900 pr-14"
@@ -287,9 +158,9 @@ export default function CropRecommendation() {
                 <input
                   type="number"
                   required
+                  min="0" max="216" title="Model range 0–216"
                   value={formData.soil_potassium}
                   onChange={(e) => {
-                    setActivePreset(null);
                     setFormData({ ...formData, soil_potassium: (e.target.value === '' ? '' : Number(e.target.value)) });
                   }}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold text-slate-900 pr-14"
@@ -308,7 +179,6 @@ export default function CropRecommendation() {
                 required
                 value={formData.soil_ph}
                 onChange={(e) => {
-                  setActivePreset(null);
                   setFormData({ ...formData, soil_ph: (e.target.value === '' ? '' : Number(e.target.value)) });
                 }}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold text-slate-900"
@@ -319,14 +189,14 @@ export default function CropRecommendation() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                Annual Rainfall (mm)
+                Rainfall in growing period (mm)
               </label>
               <input
                 type="number"
                 required
-                value={formData.rainfall_mm}
+                min="1" max="315" title="Model range 1–315"
+                  value={formData.rainfall_mm}
                 onChange={(e) => {
-                  setActivePreset(null);
                   setFormData({ ...formData, rainfall_mm: (e.target.value === '' ? '' : Number(e.target.value)) });
                 }}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold text-slate-900"
@@ -335,15 +205,15 @@ export default function CropRecommendation() {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                Average Temperature (°C)
+                Mean temperature (°C)
               </label>
               <input
                 type="number"
                 step="0.5"
-                required
-                value={formData.temperature_c}
+                placeholder="Live weather"
+                min="6" max="46" title="Model range 6–46"
+                  value={formData.temperature_c}
                 onChange={(e) => {
-                  setActivePreset(null);
                   setFormData({ ...formData, temperature_c: (e.target.value === '' ? '' : Number(e.target.value)) });
                 }}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold text-slate-900"
@@ -352,14 +222,14 @@ export default function CropRecommendation() {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                Relative Humidity (%)
+                Relative humidity (%)
               </label>
               <input
                 type="number"
-                required
-                value={formData.humidity_pct}
+                placeholder="Live weather"
+                min="8" max="100" title="Model range 8–100"
+                  value={formData.humidity_pct}
                 onChange={(e) => {
-                  setActivePreset(null);
                   setFormData({ ...formData, humidity_pct: (e.target.value === '' ? '' : Number(e.target.value)) });
                 }}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold text-slate-900"
@@ -368,15 +238,7 @@ export default function CropRecommendation() {
           </div>
 
           <div className="pt-2 flex items-center justify-between flex-wrap gap-3">
-            <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
-              <input
-                type="checkbox"
-                checked={formData.irrigation_available}
-                onChange={(e) => setFormData({ ...formData, irrigation_available: e.target.checked })}
-                className="w-4 h-4 text-emerald-700 rounded border-slate-300"
-              />
-              <span>Pressurized Irrigation / Confirmed Water Source</span>
-            </label>
+            <span className="text-[11px] text-slate-400">Rainfall is required: use the expected rainfall over the crop season, not annual rainfall.</span>
 
             <button
               type="submit"
@@ -402,13 +264,12 @@ export default function CropRecommendation() {
       {/* Analysis Progress */}
       {mutation.isPending && (
         <AnalysisProgress
-          title="Executing Calibrated Random Forest Ensemble Pipeline"
-          currentStep={3}
+          title="Ranking crops"
+          currentStep={2}
           steps={[
-            'Ingesting 7 physical agro-climatic inputs & farm context',
-            'Computing 7 engineered indices (NPK ratio, VPD, Moisture Index)',
-            'Running 100-tree Calibrated Random Forest & Platt scaling',
-            'Applying Shannon entropy uncertainty guard & ranking crops',
+            'Checking inputs against the training range',
+            'Filling temperature and humidity from live weather if blank',
+            'Running the random forest and ranking crops',
           ]}
         />
       )}
@@ -421,10 +282,10 @@ export default function CropRecommendation() {
             <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-6 space-y-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded">
-                  Primary Agronomic Recommendation
+                  Best match
                 </span>
                 <span className="text-xs font-mono font-bold text-emerald-800">
-                  Rank 1 • {topCrop.confidence ? `${Math.round(topCrop.confidence * 100)}% Match` : 'Top Agro-Climatic Match'}
+                  Rank 1 • {topCrop.confidence != null ? `${Math.round(topCrop.confidence * 100)}% model probability` : ''}
                 </span>
               </div>
 
@@ -434,7 +295,7 @@ export default function CropRecommendation() {
                 </h3>
                 {topCrop.konkan_suitability && (
                   <span className="text-xs font-semibold text-emerald-800 bg-emerald-100/80 px-2.5 py-1 rounded-md border border-emerald-200">
-                    {topCrop.konkan_suitability}
+                    Konkan note: {topCrop.konkan_suitability}
                   </span>
                 )}
               </div>
@@ -451,7 +312,7 @@ export default function CropRecommendation() {
           {result.decisionFactors && result.decisionFactors.length > 0 && (
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5">
               <div className="font-bold text-slate-900 uppercase tracking-wider text-[10px]">
-                Key Agro-Climatic Decision Factors:
+                Notes on your inputs:
               </div>
               <ul className="list-disc list-inside space-y-1 text-slate-600">
                 {result.decisionFactors.map((factor, idx) => (
@@ -465,9 +326,9 @@ export default function CropRecommendation() {
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 flex-wrap gap-2">
               <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                Suitability Comparison of Ranked Alternatives
+                Other candidates
               </h3>
-              <span className="text-xs text-slate-400">Calibrated multiclass probabilities & agronomic parameters</span>
+              <span className="text-xs text-slate-400">Model probabilities and general crop facts</span>
             </div>
 
             <div className="overflow-x-auto">
@@ -509,18 +370,18 @@ export default function CropRecommendation() {
                           </div>
                         </td>
                         <td className="py-3 px-3 text-slate-600">
-                          {c.water_requirement || '500 - 800 mm'}
+                          {c.water_requirement || '—'}
                         </td>
                         <td className="py-3 px-3 text-slate-600 font-mono">
-                          {c.soil_reaction || 'pH 6.0 - 7.5'}
+                          {c.soil_reaction || '—'}
                         </td>
                         <td className="py-3 px-3 text-slate-600">
-                          {c.growth_duration || '90 - 120 Days'} ({c.season || 'Kharif'})
+                          {c.growth_duration || '—'}{c.season ? ` (${c.season})` : ''}
                         </td>
                         <td className="py-3 px-3 text-right">
                           <StatusBadge
                             status={idx === 0 ? 'healthy' : 'info'}
-                            label={idx === 0 ? 'Highly Recommended' : 'Alternative Option'}
+                            label={idx === 0 ? 'Best match' : 'Alternative'}
                             size="sm"
                           />
                         </td>
@@ -532,22 +393,15 @@ export default function CropRecommendation() {
             </div>
           </div>
 
+          <ResultNotes sources={result.evidence?.inputSources} />
+
           {/* Model & Provenance Panel */}
           <DataSourcePanel
-            title="Algorithm Architecture & Training Provenance"
-            modelName="Calibrated Random Forest Ensemble Classifier (v3.0)"
-            algorithm="100-Tree Random Forest + Platt probability calibration with Shannon entropy uncertainty estimation"
-            version="3.0.0"
-            datasetSource="ICAR-Agmarknet Multimodal Agro-Climatic Benchmark (2,200 records across 22 crops, Macro-F1: 0.994)"
-            inputsUsed={{
-              N: `${formData.soil_nitrogen} kg/ha`,
-              P: `${formData.soil_phosphorus} kg/ha`,
-              K: `${formData.soil_potassium} kg/ha`,
-              pH: formData.soil_ph,
-              Rainfall: `${formData.rainfall_mm} mm`,
-              Temperature: `${formData.temperature_c} °C`,
-              Humidity: `${formData.humidity_pct} %`,
-            }}
+            title="Model and inputs"
+            modelName={result.algorithm || 'Random forest classifier'}
+            version={result.modelVersion}
+            datasetSource="Public crop-recommendation dataset (22 crops); holdout scores on that dataset do not measure field performance"
+            inputsUsed={result.evidence?.inputsUsed}
           />
         </div>
       )}

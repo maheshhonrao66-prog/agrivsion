@@ -6,14 +6,15 @@ Validates all 7 analytical modules:
 3. Yield Prediction (Champion CatBoost with Conformal Heteroscedastic Intervals)
 4. Harvest Prediction (Double-bounded GDD Phenology & Uncertainty Windows)
 5. Disease Detection (PyTorch EfficientNet-B0 & Foliage Mask Gate)
-6. Pest Detection (Multi-scale Detection with NMS & ETL Guidelines)
-7. Weed Segmentation (Excess Green Multi-Spectral Index & Safety Guardrails)
+6. Pest Detection (no trained model yet: must report MODEL_UNAVAILABLE, never invent detections)
+7. Vegetation cover heuristic (Excess Green index; cannot identify weeds)
 """
 
 import pytest
 import os
 import sys
 import io
+import datetime
 import numpy as np
 from PIL import Image
 
@@ -101,7 +102,7 @@ class TestFertilizerAdvisor:
         res = fertilizer_advisor_service.advise(
             crop_name="rice",
             growth_stage="sowing",
-            target_yield=22.0,
+            target_yield_q_per_acre=22.0,
             farm_area_acres=5.0,
             soil_n=220.0,
             soil_p=20.0,
@@ -121,7 +122,7 @@ class TestFertilizerAdvisor:
         res = fertilizer_advisor_service.advise(
             crop_name="tomato",
             growth_stage="vegetative",
-            target_yield=15000.0,
+            target_yield_q_per_acre=150.0,
             farm_area_acres=2.0,
             soil_n=240.0,
             soil_p=25.0,
@@ -132,11 +133,25 @@ class TestFertilizerAdvisor:
         assert res['target_yield_q_per_acre'] == 150.0
         assert res['target_yield_kg_per_acre'] == 15000.0
 
+    def test_dose_is_capped_to_agronomic_ceiling(self):
+        res = fertilizer_advisor_service.advise(
+            crop_name="tomato", growth_stage="sowing", target_yield_q_per_acre=150.0,
+            farm_area_acres=1.0, soil_n=100.0, soil_p=5.0, soil_k=80.0, soil_ph=6.5
+        )
+        assert res['status'] == 'ANALYSIS_COMPLETE'
+        demand = res['elemental_nutrient_demand']
+        # Tomato ceiling is 250/150/200 kg/ha -> per acre (1 ha = 2.471 acre)
+        assert demand['pure_nitrogen_n_kg'] <= 250 / 2.471 + 0.5
+        assert demand['pure_phosphorus_p2o5_kg'] <= 150 / 2.471 + 0.5
+        assert demand['pure_potassium_k2o_kg'] <= 200 / 2.471 + 0.5
+        if res['dose_capped']:
+            assert res['warnings']
+
     def test_invalid_area_rejection(self):
         res = fertilizer_advisor_service.advise(
             crop_name="wheat",
             growth_stage="sowing",
-            target_yield=20.0,
+            target_yield_q_per_acre=20.0,
             farm_area_acres=-2.0
         )
         assert res['status'] == 'UNSUPPORTED_INPUT'
@@ -144,7 +159,7 @@ class TestFertilizerAdvisor:
 
     def test_missing_soil_test_values_are_not_defaulted(self):
         res = fertilizer_advisor_service.advise(
-            crop_name="wheat", growth_stage="sowing", target_yield=20.0,
+            crop_name="wheat", growth_stage="sowing", target_yield_q_per_acre=20.0,
             farm_area_acres=2.0
         )
         assert res['status'] == 'INSUFFICIENT_DATA'
@@ -154,7 +169,7 @@ class TestFertilizerAdvisor:
         res = fertilizer_advisor_service.advise(
             crop_name="maize",
             growth_stage="sowing",
-            target_yield=25.0,
+            target_yield_q_per_acre=25.0,
             farm_area_acres=3.0,
             soil_n=220.0,
             soil_p=20.0,
@@ -206,7 +221,7 @@ class TestHarvestPredictor:
         res = harvest_predictor_service.predict(
             crop_name="wheat",
             crop_variety="Standard",
-            sowing_date="2026-10-01",
+            sowing_date=(datetime.date.today() - datetime.timedelta(days=30)).isoformat(),
             current_temp_c=25.0,
             seven_day_gdd_rate=80.0
         )
@@ -221,8 +236,9 @@ class TestHarvestPredictor:
         res = harvest_predictor_service.predict(
             crop_name="wheat",
             crop_variety="Standard",
-            sowing_date="2027-10-01", # >1 year in future
-            current_temp_c=25.0
+            sowing_date=(datetime.date.today() + datetime.timedelta(days=60)).isoformat(),
+            current_temp_c=25.0,
+            seven_day_gdd_rate=80.0
         )
         assert res['status'] == 'UNSUPPORTED_INPUT'
         assert 'in the future' in res['error']
@@ -249,28 +265,31 @@ class TestDiseaseDetector:
 
 # --- Module 6: Pest Detector Tests ---
 class TestPestDetector:
-    def test_checkpoint_and_classes(self):
-        assert os.path.exists(pest_detector_service.checkpoint_path)
-        assert len(pest_detector_service.classes) >= 12
-
-    def test_pest_detection_pipeline(self):
+    def test_reports_unavailable_without_model(self):
+        assert pest_detector_service.is_ready is False
         leaf_bytes = create_test_leaf_image(color=(40, 140, 40), with_lesion=True)
         res = pest_detector_service.detect(leaf_bytes)
-        assert res['status'] == 'ANALYSIS_COMPLETE'
-        assert 'pest_count' in res
-        assert 'severity' in res
-        assert 'etl_status' in res
+        assert res['status'] == 'MODEL_UNAVAILABLE'
+        assert 'detections' not in res and 'pest_count' not in res
+
+    def test_guidance_lookup_for_known_classes(self):
+        name = pest_detector_service.classes[0]
+        res = pest_detector_service.guidance(name)
+        assert res is not None and res['pest'] == name
+        assert pest_detector_service.guidance('not-a-real-pest') is None
 
 # --- Module 7: Weed Detector Tests ---
 class TestWeedDetector:
-    def test_weed_segmentation_pipeline(self):
+    def test_vegetation_cover_heuristic(self):
         leaf_bytes = create_test_leaf_image(color=(45, 145, 45), with_lesion=False)
         res = weed_detector_service.detect(leaf_bytes)
         assert res['status'] == 'ANALYSIS_COMPLETE'
-        assert 'weed_coverage_pct' in res
-        assert 'density_level' in res
-        assert 'herbicide_prescription' in res
-        assert 'safety_guardrail' in res
+        assert res['mode'] == 'HEURISTIC_ESTIMATE'
+        assert res['can_identify_weeds'] is False
+        assert 0.0 <= res['vegetation_cover_pct'] <= 100.0
+        assert abs(res['vegetation_cover_pct'] + res['bare_soil_pct'] - 100.0) < 0.2
+        # It must not pretend to measure weeds or prescribe herbicide doses.
+        assert 'weed_coverage_pct' not in res and 'herbicide_prescription' not in res
 
 if __name__ == '__main__':
     pytest.main(['-v', __file__])

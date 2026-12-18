@@ -34,10 +34,42 @@ api.interceptors.response.use(
         window.location.href = '/login';
       }
     }
-    const errorMsg = error.response?.data?.error || error.response?.data?.message || error.message || 'Network request failed';
-    return Promise.reject(new Error(errorMsg));
+    return Promise.reject(toApiError(error));
   }
 );
+
+const FIELD_LABELS = {
+  nitrogen: 'soil nitrogen', phosphorus: 'soil phosphorus', potassium: 'soil potassium', ph: 'soil pH',
+  temperature: 'temperature', humidity: 'humidity', rainfall: 'rainfall',
+};
+
+/**
+ * Turns an axios error into an Error whose message is readable, and keeps the
+ * structured body: err.status (HTTP), err.data (body), err.analysisStatus
+ * (insufficient_data, low_confidence, unsupported_input, service_unavailable).
+ */
+export function toApiError(error) {
+  const data = error.response?.data;
+  let message;
+  if (!error.response) {
+    message = error.code === 'ECONNABORTED'
+      ? 'The request timed out. Please try again.'
+      : 'Cannot reach the AgriVision server. Check your connection.';
+  } else {
+    message = data?.message || data?.error || error.message || 'Request failed';
+    if (Array.isArray(data?.missing_fields) && data.missing_fields.length) {
+      message += ` Missing: ${data.missing_fields.map((f) => FIELD_LABELS[f] || f.replace(/_/g, ' ')).join(', ')}.`;
+    }
+    if (Array.isArray(data?.details) && data.details.length && !data?.message) {
+      message += ` (${data.details.map((d) => `${d.path || d.field || ''}: ${d.message}`).join('; ')})`;
+    }
+  }
+  const err = new Error(message);
+  err.status = error.response?.status || 0;
+  err.data = data || null;
+  err.analysisStatus = data?.status || null;
+  return err;
+}
 
 export const authService = {
   login: (credentials) => api.post('/auth/login', credentials),
@@ -51,6 +83,7 @@ export const farmService = {
   getFarm: (farmId) => api.get(`/farms/${farmId}`),
   createFarm: (farmData) => api.post('/farms', farmData),
   updateFarm: (farmId, farmData) => api.put(`/farms/${farmId}`, farmData),
+  deleteFarm: (farmId) => api.delete(`/farms/${farmId}`),
   getFarmContext: (farmId) => api.get(`/farms/${farmId}/context`),
   addSoilRecord: (farmId, soilData) => api.post(`/farms/${farmId}/soil`, soilData),
   getSoilRecords: (farmId) => api.get(`/farms/${farmId}/soil`),
@@ -67,6 +100,10 @@ export const farmService = {
   getReports: (farmId) => api.get(`/farms/${farmId}/reports`),
   saveReport: (farmId, reportData) => api.post(`/farms/${farmId}/reports`, reportData),
   recordOutcome: (farmId, outcomeData) => api.post(`/farms/${farmId}/outcome`, outcomeData),
+};
+
+export const systemService = {
+  getHealth: () => api.get('/health'),
 };
 
 export const aiService = {
@@ -93,11 +130,6 @@ export const aiService = {
   getMarketForecast: (commodity) => api.get(`/ai/market/forecast/${commodity}`),
   calculateProfit: (params) => api.post('/ai/profit/calculate', params),
   getProfitHistory: (farmId) => api.get(`/ai/profit/history/${farmId}`),
-};
-
-export const notificationService = {
-  getNotifications: () => api.get('/notifications'),
-  markAsRead: (id) => api.put(`/notifications/${id}/read`),
 };
 
 export default api;

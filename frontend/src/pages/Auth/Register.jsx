@@ -12,7 +12,6 @@ export default function Register() {
     password: '',
     phone: '',
     preferred_language: 'en',
-    role: 'farmer'
   });
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -77,7 +76,7 @@ export default function Register() {
               required
               value={formData.email}
               onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              placeholder="farmer@agrivision.io"
+              placeholder="you@example.com"
               className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition"
             />
           </div>
@@ -89,10 +88,10 @@ export default function Register() {
             <input
               type="password"
               required
-              minLength={6}
+              minLength={8}
               value={formData.password}
               onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-              placeholder="••••••••"
+              placeholder="At least 8 characters"
               className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition"
             />
           </div>

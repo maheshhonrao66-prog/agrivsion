@@ -24,23 +24,24 @@ export default function DiseaseDetection() {
   const [result, setResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const [lowConfidence, setLowConfidence] = useState(null);
+
   const mutation = useMutation({
     mutationFn: (formData) => aiService.scanDisease(formData),
     onSuccess: (res) => {
-      const scanData = res.scan || res;
-      if (scanData && (scanData.status === 'success' || scanData.status === 'low_confidence' || scanData.status === 'unsupported_input')) {
-        setResult(scanData);
-        if (scanData.status === 'low_confidence' || scanData.status === 'unsupported_input') {
-          setErrorMsg(scanData.message || 'Image lacks sufficient leaf detail or contrast.');
-        } else {
-          setErrorMsg('');
-        }
-      } else {
-        setErrorMsg(res.error || 'Computer vision pipeline failed to process image.');
-      }
+      setResult(res);
+      setLowConfidence(null);
+      setErrorMsg('');
     },
     onError: (err) => {
-      setErrorMsg(err.message || 'Disease detection service offline.');
+      setResult(null);
+      if (err.analysisStatus === 'low_confidence' && Array.isArray(err.data?.top_candidates)) {
+        setLowConfidence(err.data);
+        setErrorMsg('');
+      } else {
+        setLowConfidence(null);
+        setErrorMsg(err.message);
+      }
     },
   });
 
@@ -68,32 +69,20 @@ export default function DiseaseDetection() {
     }
     setPreviewUrl('');
     setResult(null);
+    setLowConfidence(null);
     setErrorMsg('');
   };
 
-  const scanData = result?.scan || result;
-  const isHealthy = (scanData?.detected_disease || scanData?.predicted_disease || '')
-    .toLowerCase()
-    .includes('healthy');
-  const diseaseTitle = scanData?.common_name || 
-    (scanData?.detected_disease ? scanData.detected_disease.replace(/___/g, ' - ').replace(/_/g, ' ') : scanData?.predicted_disease) || 
-    (isHealthy ? 'Healthy Leaf Foliage' : 'Identified Plant Pathogen');
-
-  const confidenceScore = scanData?.confidence !== undefined ? scanData.confidence : scanData?.confidence_score;
-  const severityLevel = scanData?.severity_level || scanData?.severity || (isHealthy ? 'Healthy' : 'Moderate');
-  const affectedArea = scanData?.affected_area_pct !== undefined ? scanData.affected_area_pct : 0;
-
-  const culturalActions = Array.isArray(scanData?.cultural_controls) ? scanData.cultural_controls : 
-    (Array.isArray(scanData?.treatment_recommendations?.cultural) ? scanData.treatment_recommendations.cultural : 
-      [scanData?.treatment_recommendations?.cultural || 'Prune affected lower canopy leaves to reduce humidity and secondary spore dispersal.']);
-
-  const biologicalActions = Array.isArray(scanData?.biological_controls) ? scanData.biological_controls : 
-    (Array.isArray(scanData?.treatment_recommendations?.biological) ? scanData.treatment_recommendations.biological : 
-      [scanData?.treatment_recommendations?.biological || 'Foliar application of Trichoderma harzianum or Bacillus subtilis @ 5g/L.']);
-
-  const chemicalActions = Array.isArray(scanData?.chemical_treatments) ? scanData.chemical_treatments : 
-    (Array.isArray(scanData?.treatment_recommendations?.chemical) ? scanData.treatment_recommendations.chemical : 
-      [scanData?.treatment_recommendations?.chemical || 'Apply Mancozeb 75% WP @ 2.5 g/L or Chlorothalonil 75% WP @ 2 g/L only if disease incidence > 10%.']);
+  const scanData = result;
+  const isHealthy = Boolean(scanData?.is_healthy);
+  const diseaseTitle = scanData?.common_name || (scanData?.detected_disease || '').replace(/___/g, ' - ').replace(/_/g, ' ');
+  const confidenceScore = scanData?.confidence;
+  const severityLevel = scanData?.severity_level || (isHealthy ? 'Healthy' : 'Not rated');
+  const affectedArea = scanData?.affected_area_pct;
+  const culturalActions = scanData?.cultural_controls || [];
+  const biologicalActions = scanData?.biological_controls || [];
+  const chemicalActions = scanData?.chemical_treatments || [];
+  const ev = scanData?.evidence || {};
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
@@ -106,13 +95,13 @@ export default function DiseaseDetection() {
                 Leaf Pathology Diagnostic Suite
               </span>
               <span className="text-slate-300">•</span>
-              <span className="text-xs text-slate-500 font-mono">Model: PyTorch EfficientNet-B0 + ExG Necrotic Segmenter</span>
+              <span className="text-xs text-slate-500 font-mono">EfficientNet-B0 leaf classifier</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">
               Crop Foliage Disease & Pathogen Detection
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Identifies fungal, bacterial, viral, and necrotic pathogens across calibrated crops using convolutional feature extraction and ExG pixel ratio measurement.
+              Classifies a close-up photo of a single leaf into 38 crop/disease classes (apple, cherry, corn, grape, orange, peach, pepper, potato, squash, strawberry, tomato and others). Other crops are not covered. The model was trained on lab photos; field photos are less reliable.
             </p>
           </div>
         </div>
@@ -152,15 +141,32 @@ export default function DiseaseDetection() {
       {/* Analysis Progress */}
       {mutation.isPending && (
         <AnalysisProgress
-          title="Executing PyTorch EfficientNet-B0 Pathology Pipeline"
-          currentStep={3}
+          title="Analysing leaf image"
+          currentStep={2}
           steps={[
-            'Preprocessing RGB image tensor (224×224 ImageNet normalization)',
-            'Segmenting necrotic-to-healthy leaf surface area via Excess Green index',
-            'Forward pass through EfficientNet-B0 across 38 calibrated pathogen classes',
-            'Retrieving ICAR-verified chemical, biological, and cultural treatments',
+            'Checking the image is a usable leaf photo',
+            'Running the EfficientNet-B0 classifier',
+            'Looking up management guidance for the result',
           ]}
         />
+      )}
+
+      {lowConfidence && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 space-y-3">
+          <div className="flex items-start gap-2 text-amber-900 text-xs">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+            <span>{lowConfidence.message}</span>
+          </div>
+          <div className="text-[10px] font-bold uppercase tracking-wider text-amber-800">Closest matches (not a diagnosis)</div>
+          <ul className="space-y-1.5">
+            {lowConfidence.top_candidates.map((c) => (
+              <li key={c.class_name} className="flex items-center justify-between gap-3 text-xs bg-white/70 rounded-lg border border-amber-100 px-3 py-2">
+                <span className="text-slate-800">{c.common_name}</span>
+                <span className="font-mono text-slate-600">{Math.round(c.probability * 100)}%</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {/* Results Screen */}
@@ -213,31 +219,32 @@ export default function DiseaseDetection() {
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div className="p-3 bg-slate-50 rounded-lg border border-slate-100 space-y-0.5">
                     <span className="text-[10px] uppercase font-bold text-slate-400">Affected Canopy Area</span>
-                    <div className="text-base font-extrabold text-slate-900">{affectedArea}%</div>
-                    <span className="text-[10px] text-slate-500">ExG necrotic lesion ratio</span>
+                    <div className="text-base font-extrabold text-slate-900">{affectedArea != null ? `${affectedArea}%` : '—'}</div>
+                    <span className="text-[10px] text-slate-500">Rough colour-segmentation estimate</span>
                   </div>
 
                   <div className="p-3 bg-slate-50 rounded-lg border border-slate-100 space-y-0.5">
-                    <span className="text-[10px] uppercase font-bold text-slate-400">Infection Stage</span>
+                    <span className="text-[10px] uppercase font-bold text-slate-400">Severity</span>
                     <div className="text-base font-extrabold text-slate-900">{severityLevel}</div>
-                    <span className="text-[10px] text-slate-500">Morphological severity rating</span>
+                    <span className="text-[10px] text-slate-500">Derived from the lesion-area estimate</span>
                   </div>
                 </div>
 
-                {scanData.symptoms_observed && (
+                {scanData.symptoms && (
                   <div className="p-3 bg-slate-50 rounded-lg border border-slate-100 text-xs text-slate-700 leading-relaxed">
-                    <strong className="text-slate-900 font-bold block mb-0.5">Visual Pathological Features:</strong>
-                    {scanData.symptoms_observed}
+                    <strong className="text-slate-900 font-bold block mb-0.5">Typical symptoms:</strong>
+                    {Array.isArray(scanData.symptoms) ? scanData.symptoms.join('; ') : scanData.symptoms}
                   </div>
                 )}
               </div>
             </div>
 
             {/* Treatment Protocol */}
+            {!isHealthy && (culturalActions.length + biologicalActions.length + chemicalActions.length) > 0 && (
             <div className="space-y-3 pt-3 border-t border-slate-100 text-xs">
               <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
-                <span>ICAR-Aligned Integrated Disease Management Protocol</span>
+                <span>Management options{scanData.treatment_source ? ` (source: ${scanData.treatment_source})` : ''}. Check product labels and local recommendations before spraying.</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-1.5">
@@ -277,16 +284,17 @@ export default function DiseaseDetection() {
                 </div>
               </div>
             </div>
+            )}
           </div>
 
           {/* Model Provenance */}
           <DataSourcePanel
-            title="Model Architecture & Training Dataset"
-            modelName="PyTorch EfficientNet-B0 Deep CNN"
-            algorithm="Transfer Learning on ImageNet with Custom 38-Class Foliage Pathology Head + ExG Segmentation"
-            version="v3.0.0"
-            datasetSource="PlantVillage & ICAR Agricultural Pathology Benchmark (87,000 images, 38 plant pathology classes)"
-            agronomicSource="ICAR Agronomic Plant Protection Manual & Directorate of Plant Protection, Quarantine & Storage"
+            title="Model and limits"
+            modelName={ev.modelArchitecture || 'EfficientNet-B0 classifier'}
+            version={ev.modelVersion}
+            datasetSource="PlantVillage leaf images (38 classes, lab conditions)"
+            metrics={ev.modelTestAccuracy != null ? { 'test accuracy (PlantVillage split)': ev.modelTestAccuracy } : undefined}
+            inputsUsed={ev.limitations ? { Limitations: Array.isArray(ev.limitations) ? ev.limitations.join(' ') : ev.limitations } : undefined}
           />
         </div>
       )}

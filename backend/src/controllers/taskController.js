@@ -1,17 +1,13 @@
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db');
 
+const VALID_STATUS = ['pending', 'completed', 'skipped'];
+const VALID_PRIORITY = ['low', 'medium', 'high', 'urgent'];
+
 async function getTasks(req, res, next) {
   try {
-    const { farmId } = req.params;
-    const result = await db.query(
-      'SELECT * FROM farming_tasks WHERE farm_id = $1 ORDER BY due_date ASC',
-      [farmId]
-    );
-    res.json({
-      success: true,
-      tasks: result.rows,
-    });
+    const result = await db.query('SELECT * FROM farming_tasks WHERE farm_id = $1 ORDER BY due_date ASC, created_at ASC', [req.farm.id]);
+    res.json({ success: true, tasks: result.rows });
   } catch (err) {
     next(err);
   }
@@ -19,22 +15,15 @@ async function getTasks(req, res, next) {
 
 async function createTask(req, res, next) {
   try {
-    const { farmId } = req.params;
-    const { title, description, category, due_date, priority, crop_cycle_id, is_ai_generated, evidence_source } = req.body;
-
+    const { title, description, category, due_date, priority, status } = req.body;
     const id = `task-${uuidv4()}`;
     await db.query(
       `INSERT INTO farming_tasks (id, farm_id, crop_cycle_id, title, description, category, due_date, priority, is_ai_generated, evidence_source, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-      [id, farmId, crop_cycle_id || null, title, description || null, category || 'general', due_date, priority || 'medium', is_ai_generated || false, evidence_source || null, 'pending']
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,false,NULL,$9)`,
+      [id, req.farm.id, req.cropCycle?.id || null, title, description || null, category || 'general', due_date, priority || 'medium', status || 'pending']
     );
-
     const created = await db.query('SELECT * FROM farming_tasks WHERE id = $1', [id]);
-    res.status(201).json({
-      success: true,
-      message: 'Task created successfully',
-      task: created.rows[0],
-    });
+    res.status(201).json({ success: true, message: 'Task created', task: created.rows[0] });
   } catch (err) {
     next(err);
   }
@@ -42,26 +31,23 @@ async function createTask(req, res, next) {
 
 async function updateTask(req, res, next) {
   try {
-    const { farmId, taskId } = req.params;
-    const { status, title, description, due_date, priority } = req.body;
+    const { taskId } = req.params;
+    const b = req.body || {};
+    const status = b.status ? String(b.status).toLowerCase() : null;
+    const priority = b.priority ? String(b.priority).toLowerCase().replace('normal', 'medium') : null;
+    if (status && !VALID_STATUS.includes(status)) return res.status(400).json({ success: false, error: `status must be one of ${VALID_STATUS.join(', ')}` });
+    if (priority && !VALID_PRIORITY.includes(priority)) return res.status(400).json({ success: false, error: `priority must be one of ${VALID_PRIORITY.join(', ')}` });
+    if (b.due_date && !/^\d{4}-\d{2}-\d{2}/.test(b.due_date)) return res.status(400).json({ success: false, error: 'due_date must be YYYY-MM-DD' });
 
-    await db.query(
-      `UPDATE farming_tasks SET
-        status = COALESCE($1, status),
-        title = COALESCE($2, title),
-        description = COALESCE($3, description),
-        due_date = COALESCE($4, due_date),
-        priority = COALESCE($5, priority)
+    const result = await db.query(
+      `UPDATE farming_tasks SET status = COALESCE($1, status), title = COALESCE($2, title), description = COALESCE($3, description),
+         due_date = COALESCE($4, due_date), priority = COALESCE($5, priority), updated_at = CURRENT_TIMESTAMP
        WHERE id = $6 AND farm_id = $7`,
-      [status, title, description, due_date, priority, taskId, farmId]
+      [status, b.title ? String(b.title).slice(0, 255) : null, b.description ?? null, b.due_date || null, priority, taskId, req.farm.id]
     );
-
-    const updated = await db.query('SELECT * FROM farming_tasks WHERE id = $1', [taskId]);
-    res.json({
-      success: true,
-      message: 'Task updated successfully',
-      task: updated.rows[0],
-    });
+    if (!result.rowCount) return res.status(404).json({ success: false, error: 'Task not found on this farm.' });
+    const updated = await db.query('SELECT * FROM farming_tasks WHERE id = $1 AND farm_id = $2', [taskId, req.farm.id]);
+    res.json({ success: true, message: 'Task updated', task: updated.rows[0] });
   } catch (err) {
     next(err);
   }
@@ -69,21 +55,17 @@ async function updateTask(req, res, next) {
 
 async function deleteTask(req, res, next) {
   try {
-    const { farmId, taskId } = req.params;
-    await db.query('DELETE FROM farming_tasks WHERE id = $1 AND farm_id = $2', [taskId, farmId]);
-    res.json({
-      success: true,
-      message: 'Task deleted successfully',
-    });
+    const result = await db.query('DELETE FROM farming_tasks WHERE id = $1 AND farm_id = $2', [req.params.taskId, req.farm.id]);
+    if (!result.rowCount) return res.status(404).json({ success: false, error: 'Task not found on this farm.' });
+    res.json({ success: true, message: 'Task deleted' });
   } catch (err) {
     next(err);
   }
 }
-
 // Generate intelligent AI calendar updates tailored to active crop, phenological stage & weather
 async function generateCalendarTasks(req, res, next) {
   try {
-    const { farmId } = req.params;
+    const farmId = req.farm.id;
 
     // 1. Fetch active crop cycle
     const activeCropRes = await db.query(
@@ -91,10 +73,6 @@ async function generateCalendarTasks(req, res, next) {
       [farmId]
     );
     const activeCrop = activeCropRes.rows[0] || null;
-
-    // 2. Fetch farm metadata
-    const farmRes = await db.query('SELECT * FROM farms WHERE id = $1', [farmId]);
-    const farm = farmRes.rows[0] || null;
 
     const cropName = activeCrop ? (activeCrop.crop_name || 'Crop') : 'Agricultural';
     const cropVariety = activeCrop?.crop_variety ? ` (${activeCrop.crop_variety})` : '';
@@ -351,34 +329,26 @@ async function generateCalendarTasks(req, res, next) {
       ];
     }
 
-    // Insert all generated tasks into DB
-    const insertedTasks = [];
-    for (const t of taskTemplates) {
-      const id = `task-${uuidv4()}`;
-      await db.query(
-        `INSERT INTO farming_tasks (id, farm_id, crop_cycle_id, title, description, category, due_date, priority, is_ai_generated, evidence_source, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-        [
-          id,
-          farmId,
-          activeCrop?.id || null,
-          t.title,
-          t.description,
-          t.category,
-          t.due_date,
-          t.priority,
-          true,
-          'ICAR-CRIDA Phenological Growth Stage Baselines & FAO-56 Crop Calendars',
-          'pending'
-        ]
-      );
-      const resTask = await db.query('SELECT * FROM farming_tasks WHERE id = $1', [id]);
-      if (resTask.rows[0]) insertedTasks.push(resTask.rows[0]);
-    }
+    // Regenerating replaces earlier pending auto-generated tasks instead of duplicating them.
+    const evidenceSource = 'Generic growth-stage checklist (not field-specific; adjust doses to your soil test and local advice)';
+    const insertedIds = [];
+    await db.transaction(async (tx) => {
+      await tx.query("DELETE FROM farming_tasks WHERE farm_id = $1 AND is_ai_generated = true AND status = 'pending'", [farmId]);
+      for (const t of taskTemplates) {
+        const id = `task-${uuidv4()}`;
+        await tx.query(
+          `INSERT INTO farming_tasks (id, farm_id, crop_cycle_id, title, description, category, due_date, priority, is_ai_generated, evidence_source, status)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,true,$9,'pending')`,
+          [id, farmId, activeCrop?.id || null, t.title, t.description, t.category, t.due_date, t.priority, evidenceSource]
+        );
+        insertedIds.push(id);
+      }
+    });
+    const insertedTasks = (await db.query('SELECT * FROM farming_tasks WHERE id = ANY($1) ORDER BY due_date', [insertedIds])).rows;
 
     res.status(201).json({
       success: true,
-      message: `Generated ${insertedTasks.length} scientific operations for ${cropName} (${activeCrop?.growth_stage || 'Active Season'}).`,
+      message: `Generated ${insertedTasks.length} checklist tasks for ${activeCrop ? `${cropName} (${activeCrop.growth_stage})` : 'farm preparation'}.`,
       count: insertedTasks.length,
       tasks: insertedTasks,
     });

@@ -9,12 +9,15 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useFarm } from '../context/FarmContext';
+import { useAuth } from '../context/AuthContext';
 
 /**
  * Sidebar - Professional Precision AgriTech Navigation
  * Clean enterprise sidebar with collapsible product suites and Lucide outline icons.
  */
 export default function Sidebar({ isOpen, onClose }) {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const { t } = useLanguage();
   const { selectedFarm } = useFarm();
   const location = useLocation();
@@ -127,13 +130,13 @@ export default function Sidebar({ isOpen, onClose }) {
       path: '/settings',
       icon: Settings,
     },
-    {
+    ...(isAdmin ? [{
       type: 'single',
       name: 'Admin & ML Registry',
       path: '/admin',
       icon: ShieldCheck,
       pill: 'Telemetry',
-    },
+    }] : []),
   ];
 
   return (

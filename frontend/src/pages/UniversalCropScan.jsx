@@ -29,21 +29,11 @@ export default function UniversalCropScan() {
 
   const mutation = useMutation({
     mutationFn: (formData) => aiService.universalScan(formData),
-    onSuccess: (res) => {
-      const scanData = res.scan || res;
-      if (scanData && (scanData.status === 'success' || scanData.status === 'unsupported_input')) {
-        setResult(scanData);
-        if (scanData.status === 'unsupported_input') {
-          setErrorMsg(scanData.message || 'Image unsuitable for agricultural computer vision.');
-        } else {
-          setErrorMsg('');
-        }
-      } else {
-        setErrorMsg(res.error || 'Computer vision pipeline failed to process image.');
-      }
-    },
+    onSuccess: (res) => { setResult(res); setErrorMsg(''); },
     onError: (err) => {
-      setErrorMsg(err.message || 'Crop vision microservice temporarily offline.');
+      // 422 responses still carry a structured explanation (low confidence, not a leaf).
+      if (err.data?.subAnalyses) { setResult(err.data); setErrorMsg(''); }
+      else { setResult(null); setErrorMsg(err.message); }
     },
   });
 
@@ -87,13 +77,13 @@ export default function UniversalCropScan() {
                 Computer Vision Diagnostic Workspace
               </span>
               <span className="text-slate-300">•</span>
-              <span className="text-xs text-slate-500 font-mono">Multi-Task Deep Learning Suite (EfficientNet + YOLOv8 + ExG)</span>
+              <span className="text-xs text-slate-500 font-mono">Leaf classifier + vegetation cover</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">
-              Unified Crop Health & Pest Diagnostic Scanner
+              Crop Photo Check
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Upload a field specimen for simultaneous leaf pathology classification, pest object detection, canopy coverage analysis, and actionable ICAR agronomic guidance.
+              One photo runs the leaf-disease classifier and the green-cover estimate. Pest identification is not available (no trained model).
             </p>
           </div>
 
@@ -146,7 +136,7 @@ export default function UniversalCropScan() {
               className="px-6 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold shadow-xs transition-colors flex items-center gap-2"
             >
               <Camera className="w-4 h-4" />
-              <span>Execute Diagnostic Scan</span>
+              <span>Check photo</span>
             </button>
           </div>
         )}
@@ -155,15 +145,41 @@ export default function UniversalCropScan() {
       {/* Analysis Progress */}
       {mutation.isPending && (
         <AnalysisProgress
-          title="Executing Multi-Task Computer Vision Pipeline"
-          currentStep={3}
+          title="Analysing photo"
+          currentStep={2}
           steps={[
-            'Preprocessing RGB image tensor & verifying specimen quality',
-            'Running PyTorch EfficientNet-B0 pathology classifier (38 classes)',
-            'Executing YOLOv8 multi-scale insect pest detection & NMS',
-            'Segmenting Excess Green (ExG) canopy weed coverage & synthesis',
+            'Checking image quality',
+            'Running the leaf-disease classifier (38 classes)',
+            'Estimating green vegetation cover',
           ]}
         />
+      )}
+
+      {result && result.status !== 'success' && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 space-y-3 text-xs text-amber-950">
+          <div className="font-bold text-sm">{result.title}</div>
+          <p>{result.message}</p>
+          {Array.isArray(result.topCandidates) && result.topCandidates.length > 0 && (
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-amber-800 mb-1">Closest matches (not a diagnosis)</div>
+              <ul className="space-y-1">
+                {result.topCandidates.map((c) => (
+                  <li key={c.class_name} className="flex justify-between bg-white/70 border border-amber-100 rounded px-3 py-1.5">
+                    <span>{c.common_name}</span><span className="font-mono">{Math.round(c.probability * 100)}%</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {result.vegetationCover && (
+            <p>Green vegetation cover: <strong>{result.vegetationCover.vegetation_cover_pct}%</strong> (cannot tell weeds from crop).</p>
+          )}
+          {Array.isArray(result.guidelines) && (
+            <ul className="list-disc pl-5 space-y-0.5">
+              {result.guidelines.map((g) => <li key={g}>{g}</li>)}
+            </ul>
+          )}
+        </div>
       )}
 
       {/* Diagnostic Results Screen */}
@@ -174,10 +190,7 @@ export default function UniversalCropScan() {
             <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-3">
               <Info className="w-5 h-5 shrink-0 text-amber-600 mt-0.5" />
               <div className="space-y-1">
-                <span className="font-bold block">Partial Multi-Model Diagnostic Note:</span>
-                <p className="text-amber-800">
-                  Certain sub-analyses encountered domain constraints on this specific photo angle:
-                </p>
+                <span className="font-bold block">Not everything could be checked:</span>
                 <ul className="list-disc list-inside space-y-0.5 text-amber-800">
                   {result.partialNotes.map((note, idx) => (
                     <li key={idx}>{note}</li>
@@ -197,16 +210,16 @@ export default function UniversalCropScan() {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Primary Field Diagnosis
+                      Leaf classifier result
                     </span>
                     <StatusBadge
                       status={result.statusBadge || (result.scanType === 'healthy' ? 'healthy' : 'attention')}
-                      label={result.severity || 'Diagnosis Complete'}
+                      label={result.severity || 'Result'}
                       size="sm"
                     />
                   </div>
                   <h3 className="text-xl font-extrabold text-slate-900 mt-0.5">
-                    {result.title || 'Crop Foliage Analysis'}
+                    {result.title}
                   </h3>
                 </div>
               </div>
@@ -233,7 +246,7 @@ export default function UniversalCropScan() {
             {/* Plain-Language Explanation */}
             {result.plainExplanation && (
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-700 leading-relaxed">
-                <strong className="text-slate-900 font-bold block mb-1">Agronomic Summary:</strong>
+                <strong className="text-slate-900 font-bold block mb-1">Summary:</strong>
                 {result.plainExplanation}
               </div>
             )}
@@ -242,7 +255,7 @@ export default function UniversalCropScan() {
             {subAnalyses && (
               <div className="pt-2 space-y-2">
                 <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                  Individual Computer Vision Sub-Analyses
+                  Individual checks
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   {/* Disease Sub-Analysis */}
@@ -271,7 +284,7 @@ export default function UniversalCropScan() {
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                         <Bug className="w-3.5 h-3.5 text-amber-600" />
-                        <span>Pest Localization</span>
+                        <span>Pest identification</span>
                       </span>
                       <StatusBadge
                         status={subAnalyses.pest?.status === 'success' ? 'healthy' : 'monitor'}
@@ -292,7 +305,7 @@ export default function UniversalCropScan() {
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                         <Leaf className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Color-Index Signal</span>
+                        <span>Green cover (heuristic)</span>
                       </span>
                       <StatusBadge
                         status={subAnalyses.weed?.status === 'success' ? 'healthy' : 'monitor'}
@@ -313,17 +326,17 @@ export default function UniversalCropScan() {
           </div>
 
           {/* Actionable Treatment Protocol (Cultural, Biological, Chemical) */}
-          {result.recommendedAction && (
+          {result.recommendedAction && result.hasDisease && ((result.recommendedAction.cultural || []).length + (result.recommendedAction.biological || []).length + (result.recommendedAction.chemical || []).length) > 0 && (
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 flex-wrap gap-2">
                 <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-emerald-700" />
-                  <span>Integrated Crop Protection Protocol (ICAR Aligned)</span>
+                  <span>Management options</span>
                 </h3>
-                {result.recommendedAction.safetyPeriodDays > 0 && (
+                {result.recommendedAction.safetyNote && (
                   <span className="text-xs font-semibold text-rose-800 bg-rose-50 px-2.5 py-1 rounded-md border border-rose-200 flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5" />
-                    <span>Withholding Period: {result.recommendedAction.safetyPeriodDays} Days Before Harvest</span>
+                    <span>{result.recommendedAction.safetyNote}</span>
                   </span>
                 )}
               </div>
@@ -373,12 +386,11 @@ export default function UniversalCropScan() {
 
           {/* Model & Scientific Data Provenance Panel */}
           <DataSourcePanel
-            title="Computer Vision Model Architecture & Provenance"
-            modelName={result.evidence?.modelArchitecture || 'AgriVision AI Multi-Task Vision Architecture'}
-            algorithm={result.evidence?.algorithm || 'PyTorch EfficientNet-B0 + Spatial YOLO CNN + ExG Multi-Spectral Canopy Segmenter'}
-            version={result.evidence?.modelVersion || '3.0.0'}
-            datasetSource={result.evidence?.datasetSource || 'PlantVillage (87k images) + Pest CV (12 classes) + Soybean Weed Benchmark'}
-            agronomicSource={result.evidence?.treatmentSource || 'ICAR Integrated Pest & Weed Management Directives'}
+            title="Model and limits"
+            modelName={result.evidence?.modelArchitecture || 'EfficientNet-B0 leaf classifier'}
+            version={result.evidence?.modelVersion}
+            datasetSource="PlantVillage leaf images (38 classes, lab conditions)"
+            metrics={result.evidence?.modelTestAccuracy != null ? { 'test accuracy (PlantVillage split)': result.evidence.modelTestAccuracy } : undefined}
           />
         </div>
       )}

@@ -55,27 +55,25 @@ export default function Dashboard() {
   });
 
   // 5. Fetch Market Benchmark for active crop
-  const activeCropName = farmContext?.activeCrop?.cropName || 'Tomato';
+  const activeCropName = farmContext?.activeCrop?.cropName || '';
   const { data: marketData } = useQuery({
     queryKey: ['market-forecast', activeCropName],
-    queryFn: () => aiService.getMarketForecast(activeCropName),
+    queryFn: () => aiService.getMarketForecast(activeCropName).catch(() => null),
+    enabled: Boolean(activeCropName),
     staleTime: 300000,
   });
 
   const weather = weatherData?.weather;
   const copilot = copilotData?.copilot;
   const tasks = tasksData?.tasks || [];
-  const reports = reportsData?.predictionHistory || [];
+  const parseJson = (v) => { if (!v) return {}; if (typeof v === 'object') return v; try { return JSON.parse(v); } catch { return {}; } };
+  const reports = (reportsData?.predictionHistory || []).filter((r) => ['disease', 'weed'].includes(r.module_type));
   const activeCrop = farmContext?.activeCrop;
   const soil = farmContext?.soil;
   const forecast = marketData?.forecast;
-
-  // Compute composite Farm Health Score (0-100) from soil completeness, weather, and recent scans
-  let healthScore = 75;
-  if (soil) healthScore += 10;
-  if (activeCrop) healthScore += 10;
-  if (weather?.current?.precipitationMm > 50) healthScore -= 10;
-  healthScore = Math.min(95, Math.max(40, healthScore));
+  const latestPrice = forecast?.latest_observation;
+  const completeness = farmContext?.contextCompleteness?.scorePct;
+  const todayRain = weather?.dailyForecast?.[0];
 
   const pendingTasks = tasks.filter((t) => t.status !== 'completed');
 
@@ -91,19 +89,21 @@ export default function Dashboard() {
               </span>
               <span className="text-slate-300">•</span>
               <span className="text-xs text-slate-500 font-mono">
-                Lat/Long: {selectedFarm?.latitude ? `${selectedFarm.latitude}°N, ${selectedFarm.longitude}°E` : '18.15°N, 74.57°E'}
+                {selectedFarm?.latitude != null ? `${Number(selectedFarm.latitude).toFixed(4)}°, ${Number(selectedFarm.longitude).toFixed(4)}°` : 'No coordinates set'}
               </span>
             </div>
 
             <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-              <span>{selectedFarm?.name || 'Green Valley Farm'}</span>
-              <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
-                {selectedFarm?.location_name || 'Baramati, Pune'}
-              </span>
+              <span>{selectedFarm?.name || (farms?.length ? 'Select a farm' : 'Welcome to AgriVision')}</span>
+              {selectedFarm?.location_name && (
+                <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+                  {selectedFarm.location_name}
+                </span>
+              )}
             </h1>
 
             <p className="text-xs text-slate-500 max-w-2xl">
-              Enterprise agrometeorological surveillance, ICAR soil nutrient accounting, and computer vision crop diagnostics.
+              {farms?.length ? 'Today\'s weather, tasks and recommendations for your farm.' : 'Add your first farm to get weather, crop and fertilizer guidance for its location.'}
             </p>
           </div>
 
@@ -134,7 +134,7 @@ export default function Dashboard() {
               <span className="text-slate-400 font-medium">Active Crop:</span>
               {activeCrop ? (
                 <span className="font-bold text-slate-900 bg-emerald-50 text-emerald-900 px-2 py-0.5 rounded border border-emerald-200">
-                  {activeCrop.cropName} ({activeCrop.growthStage || 'Vegetative'}) • {activeCrop.areaAcres || selectedFarm?.total_area_acres || 5} Acres
+                  {activeCrop.cropName}{activeCrop.growthStage ? ` (${activeCrop.growthStage})` : ''}{activeCrop.areaAcres != null ? ` • ${activeCrop.areaAcres} acres` : ''}
                 </span>
               ) : (
                 <Link to="/farms" className="text-amber-700 font-semibold hover:underline flex items-center gap-1">
@@ -148,7 +148,7 @@ export default function Dashboard() {
               <span className="text-slate-400 font-medium">Soil Health:</span>
               {soil ? (
                 <span className="font-semibold text-slate-700">
-                  pH {soil.pH || 6.8} • N: {soil.nitrogen || 210} kg/ha (Medium)
+                  pH {soil.pH ?? '—'} • N {soil.nitrogen ?? '—'} kg/ha
                 </span>
               ) : (
                 <Link to="/farms" className="text-slate-500 hover:underline">
@@ -160,15 +160,12 @@ export default function Dashboard() {
             <div className="flex items-center gap-1.5">
               <span className="text-slate-400 font-medium">Irrigation:</span>
               <span className="font-semibold text-slate-700">
-                {selectedFarm?.irrigation_type || 'Drip Fertigation'}
+                {selectedFarm?.irrigation_type || '—'}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-[11px] text-slate-400 font-mono">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
-            <span>Farm Context Synced</span>
-          </div>
+
         </div>
       </div>
 
@@ -176,14 +173,12 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Metric 1: Farm Health Index */}
         <MetricCard
-          title="Farm Health Index"
-          value={healthScore}
-          unit="/100"
-          subtitle="Multi-factor agronomic composite"
+          title="Farm profile completeness"
+          value={completeness != null ? completeness : '—'}
+          unit={completeness != null ? '%' : ''}
+          subtitle="Location, soil test and active crop on file"
           icon={Activity}
-          status={healthScore >= 75 ? 'healthy' : healthScore >= 60 ? 'warning' : 'danger'}
-          trend={+4.2}
-          trendLabel="+4.2 pts vs last week"
+          status={completeness == null ? 'neutral' : completeness >= 80 ? 'healthy' : 'warning'}
         />
 
         {/* Metric 2: Active Crop Phenology */}
@@ -191,8 +186,8 @@ export default function Dashboard() {
           <MetricCard
             title="Active Crop & Stage"
             value={activeCrop.cropName}
-            unit={`(${activeCrop.growthStage || 'Vegetative'})`}
-            subtitle={`${activeCrop.sowingDate ? `Sown on ${activeCrop.sowingDate}` : '45 Days in Field'}`}
+            unit={activeCrop.growthStage ? `(${activeCrop.growthStage})` : ''}
+            subtitle={activeCrop.sowingDate ? `Sown ${String(activeCrop.sowingDate).slice(0, 10)}${activeCrop.daysSinceSowing != null ? ` • ${activeCrop.daysSinceSowing} days` : ''}` : 'Sowing date not recorded'}
             icon={Sprout}
             status="healthy"
           />
@@ -209,29 +204,29 @@ export default function Dashboard() {
 
         {/* Metric 3: Water & Evapotranspiration */}
         <MetricCard
-          title="Watering & Soil Moisture"
-          value={weather?.current?.precipitationMm > 2 ? 'Hold Irrigation' : 'Water Recommended'}
-          unit=""
-          subtitle={weather?.current?.precipitationMm > 2 ? 'Precipitation imminent' : 'Early morning fertigation cycle'}
+          title="Rain today"
+          value={todayRain ? `${todayRain.rainProbPct ?? '—'}%` : '—'}
+          unit={todayRain ? 'chance' : ''}
+          subtitle={todayRain ? `${todayRain.rainfallMm ?? 0} mm forecast${todayRain.et0Mm != null ? ` • ET₀ ${todayRain.et0Mm} mm` : ''}` : 'Weather unavailable'}
           icon={Droplets}
-          status={weather?.current?.precipitationMm > 2 ? 'warning' : 'healthy'}
+          status="neutral"
         />
 
         {/* Metric 4: Benchmark APMC Mandi Rate */}
-        {forecast ? (
+        {latestPrice ? (
           <MetricCard
-            title={`Benchmark APMC Rate (${activeCropName})`}
-            value={`₹${(forecast.current_price_inr_per_quintal || forecast.currentModalPrice || 2450).toLocaleString('en-IN')}`}
+            title={`Mandi price (${activeCropName})`}
+            value={`₹${Number(latestPrice.modal_price).toLocaleString('en-IN')}`}
             unit="/qtl"
-            subtitle={`₹${((forecast.current_price_inr_per_quintal || 2450) / 100).toFixed(1)}/kg • ${forecast.trend_direction || 'Stable'}`}
+            subtitle={`${latestPrice.mandi}, ${latestPrice.date}${forecast.available && forecast.trend_direction ? ` • trend ${forecast.trend_direction}` : ''}`}
             icon={Store}
-            status={forecast.trend_direction?.toLowerCase().includes('bullish') ? 'healthy' : 'neutral'}
+            status="neutral"
           />
         ) : (
           <MetricCard
-            title={`APMC Mandi Rate (${activeCropName})`}
+            title={activeCropName ? `Mandi price (${activeCropName})` : 'Mandi price'}
             isAwaiting={true}
-            awaitingText="Fetching APMC Arrivals..."
+            awaitingText={activeCropName ? (forecast?.error || 'No recent price records') : 'Add a crop to track prices'}
             icon={Store}
           />
         )}
@@ -253,7 +248,7 @@ export default function Dashboard() {
                     Priority Copilot Recommendations
                   </h2>
                   <p className="text-[11px] text-slate-500">
-                    Real-time agronomic guidance derived from soil nutrient tests, weather telemetry & crop phenology.
+                    Rule-based guidance from your soil test, forecast, crop stage and tasks; each item shows its source.
                   </p>
                 </div>
               </div>
@@ -321,8 +316,8 @@ export default function Dashboard() {
             ) : (
               <div className="py-8 text-center text-xs text-slate-400 space-y-1">
                 <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto mb-1" />
-                <div className="font-semibold text-slate-700">All Field Operations Nominal</div>
-                <p>No critical interventions required for today based on current sensor and weather data.</p>
+                <div className="font-semibold text-slate-700">{selectedFarmId ? 'Nothing urgent today' : 'No farm selected'}</div>
+                <p>{selectedFarmId ? 'No weather, crop or task items need attention right now.' : 'Add a farm to see daily recommendations.'}</p>
               </div>
             )}
           </div>
@@ -347,14 +342,10 @@ export default function Dashboard() {
             {reports.length > 0 ? (
               <div className="divide-y divide-slate-100">
                 {reports.slice(0, 3).map((item, idx) => {
-                  let result = {};
-                  try {
-                    result = JSON.parse(item.result_json || '{}');
-                  } catch {
-                    result = {};
-                  }
-
-                  const title = result.predicted_disease || result.title || item.module_type?.replace(/_/g, ' ');
+                  const result = parseJson(item.prediction_output_json);
+                  const title = item.module_type === 'weed'
+                    ? `Vegetation cover ${result.vegetation_cover_pct ?? '—'}%`
+                    : (result.common_name || (result.detected_disease || '').replace(/___/g, ' - ').replace(/_/g, ' ') || 'Leaf scan');
 
                   return (
                     <div key={item.id || idx} className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-xs">
@@ -365,14 +356,14 @@ export default function Dashboard() {
                         <div>
                           <div className="font-bold text-slate-900 capitalize">{title}</div>
                           <div className="text-[11px] text-slate-500 font-mono">
-                            {item.created_at ? new Date(item.created_at).toLocaleDateString() : 'Recent'} • {item.model_name || 'EfficientNet-B0'}
+                            {item.created_at ? new Date(item.created_at).toLocaleDateString() : ''} • {item.module_type === 'weed' ? 'Cover estimate' : 'Leaf classifier'}
                           </div>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-2">
-                        {result.confidence_score && (
-                          <ConfidenceIndicator score={result.confidence_score} compact={true} />
+                        {item.confidence_score != null && (
+                          <ConfidenceIndicator score={Number(item.confidence_score)} compact={true} />
                         )}
                         <Link
                           to="/reports"
@@ -391,7 +382,7 @@ export default function Dashboard() {
                 <Camera className="w-7 h-7 text-slate-300 mx-auto" />
                 <div className="text-xs font-semibold text-slate-700">Awaiting First Field Diagnostic</div>
                 <p className="text-[11px] text-slate-400 max-w-sm mx-auto">
-                  Take a photo of crop foliage, insect pests or weeds to verify plant health against our trained computer vision pipelines.
+                  Photograph a single leaf to check it against the leaf-disease classifier.
                 </p>
                 <div className="pt-2">
                   <Link
@@ -469,45 +460,26 @@ export default function Dashboard() {
             </div>
 
             {soil ? (
-              <div className="space-y-2.5 text-xs">
-                <div>
-                  <div className="flex justify-between text-[11px] mb-1">
-                    <span className="font-semibold text-slate-600">Available Nitrogen (N)</span>
-                    <span className="font-mono font-bold text-slate-900">{soil.nitrogen || 210} kg/ha (Medium)</span>
+              <div className="space-y-1.5 text-xs">
+                {[
+                  ['Available nitrogen (N)', soil.nitrogen, 'kg/ha'],
+                  ['Available phosphorus (P)', soil.phosphorus, 'kg/ha'],
+                  ['Available potassium (K)', soil.potassium, 'kg/ha'],
+                  ['pH', soil.pH, ''],
+                  ['Organic carbon', soil.organic_carbon ?? soil.organicCarbon, '%'],
+                ].map(([label, v, unit]) => (
+                  <div key={label} className="flex justify-between text-[11px]">
+                    <span className="font-semibold text-slate-600">{label}</span>
+                    <span className="font-mono font-bold text-slate-900">{v != null ? `${v} ${unit}` : 'not recorded'}</span>
                   </div>
-                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-emerald-600 rounded-full" style={{ width: '60%' }} />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[11px] mb-1">
-                    <span className="font-semibold text-slate-600">Available Phosphorus (P)</span>
-                    <span className="font-mono font-bold text-slate-900">{soil.phosphorus || 18} kg/ha (Low)</span>
-                  </div>
-                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-amber-500 rounded-full" style={{ width: '40%' }} />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[11px] mb-1">
-                    <span className="font-semibold text-slate-600">Available Potassium (K)</span>
-                    <span className="font-mono font-bold text-slate-900">{soil.potassium || 280} kg/ha (High)</span>
-                  </div>
-                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-emerald-600 rounded-full" style={{ width: '85%' }} />
-                  </div>
-                </div>
-
-                <div className="pt-2 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100">
-                  <span>Soil pH: <strong>{soil.pH || 6.8}</strong></span>
-                  <span>Organic Carbon: <strong>{soil.organic_carbon || 0.65}%</strong></span>
+                ))}
+                <div className="pt-2 text-[11px] text-slate-400 border-t border-slate-100">
+                  Soil test dated {String(soil.sampleDate || '').slice(0, 10) || 'unknown'}
                 </div>
               </div>
             ) : (
               <div className="py-6 text-center text-xs text-slate-400 space-y-2">
-                <p>No verified Soil Health Card linked.</p>
+                <p>No soil test recorded for this farm.</p>
                 <Link
                   to="/farms"
                   className="inline-block px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-xs font-semibold transition"

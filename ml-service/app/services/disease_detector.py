@@ -1,26 +1,34 @@
 """
-AgriVision Leaf Disease Computer Vision Inference Service — Production Deep Learning v3.0
-Performs:
-1. Foliage verification & green pigment gate (rejection of non-leaf imagery)
-2. PyTorch EfficientNet-B0 transfer-learning neural inference across 38 crop pathogen classes
-3. Softmax temperature-scaled probability calibration
-4. Multi-spectral Excess Green (ExG = 2G - R - B) and HSV necrotic lesion severity segmentation
-5. Evidence-based ICAR IPM organic and chemical prescription synthesis
+AgriVision leaf-disease classifier (inference).
+
+- Loads a TRAINED EfficientNet-B0 classifier (see app/train/train_disease_classifier.py).
+  If no trained weights are present the service reports MODEL_UNAVAILABLE; it never
+  substitutes random weights or colour heuristics for a diagnosis.
+- Rejects images that do not look like plant foliage.
+- Reports the calibrated softmax probability as confidence. Predictions below the
+  confidence threshold are returned as LOW_CONFIDENCE without a treatment plan.
+- The lesion-area percentage is a colour-segmentation estimate and is labelled as such.
 """
 
-import os
-import json
 import io
-import time
+import json
+import os
+
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 import torch
 import torch.nn as nn
 import torchvision.models as models
 from torchvision import transforms
 
-# Comprehensive 38-Class Plant Pathology Knowledge Base with ICAR / FAO IPM Guidelines
+from app.services.disease_classes import DISEASE_CLASSES
+
+# Guard against decompression bombs and excessive memory use.
+Image.MAX_IMAGE_PIXELS = 40_000_000
+MAX_SIDE = 1024
+CONFIDENCE_THRESHOLD = float(os.environ.get('DISEASE_CONFIDENCE_THRESHOLD', '0.55'))
+
 PATHOLOGY_KNOWLEDGE_BASE = {
     'Apple___Apple_scab': {
         'common_name': 'Apple Scab (Venturia inaequalis)',
@@ -133,7 +141,7 @@ PATHOLOGY_KNOWLEDGE_BASE = {
     'Pepper,_bell___Bacterial_spot': {
         'common_name': 'Bell Pepper Bacterial Spot (Xanthomonas euvesicatoria)',
         'symptoms': 'Small, circular to irregular water-soaked spots turning dark brown with yellow halos.',
-        'organic_treatment': 'Hot water seed treatment at 50°C for 25 min; apply Pseudomonas fluorescens.',
+        'organic_treatment': 'Hot water seed treatment at 50Â°C for 25 min; apply Pseudomonas fluorescens.',
         'chemical_treatment': 'Copper Oxychloride 50% WP (2.5 g/L) + Streptocycline (1 g/10 L).'
     },
     'Pepper,_bell___healthy': {
@@ -252,7 +260,64 @@ PATHOLOGY_KNOWLEDGE_BASE = {
     }
 }
 
-DISEASE_CLASSES = list(PATHOLOGY_KNOWLEDGE_BASE.keys())
+
+
+
+def load_image(image_bytes: bytes) -> Image.Image:
+    image = Image.open(io.BytesIO(image_bytes))
+    image = ImageOps.exif_transpose(image).convert('RGB')
+    if max(image.size) > MAX_SIDE:
+        image.thumbnail((MAX_SIDE, MAX_SIDE))
+    return image
+
+
+def validate_foliage(image: Image.Image):
+    """Cheap gate that rejects images with too little plant-coloured content."""
+    width, height = image.size
+    if width < 80 or height < 80:
+        return False, 'Image resolution too low. Minimum 80x80 pixels required.'
+
+    img_np = np.asarray(image, dtype=np.float32)
+    if float(np.var(img_np)) < 28.0:
+        return False, 'Image lacks contrast or is blank/monochrome.'
+
+    r, g, b = img_np[:, :, 0], img_np[:, :, 1], img_np[:, :, 2]
+    foliage_ratio = float(np.mean((2.0 * g - r - b) > 6.0))
+    hsv = np.asarray(image.convert('HSV'))
+    hue, sat = hsv[:, :, 0], hsv[:, :, 1]
+    plant_ratio = float(np.mean((hue >= 20) & (hue <= 125) & (sat > 30)))
+    if plant_ratio < 0.10 and foliage_ratio < 0.06:
+        return False, 'Very little plant foliage detected. Please upload a close-up photo of a single affected leaf.'
+    return True, 'Foliage detected'
+
+
+def estimate_lesion_area(image: Image.Image):
+    """Colour-segmentation estimate of discoloured leaf area (heuristic, not a measurement)."""
+    small = image.copy()
+    small.thumbnail((384, 384))
+    rgb = np.asarray(small, dtype=np.float32)
+    hsv = np.asarray(small.convert('HSV'))
+    h, s, v = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+    exg = 2.0 * rgb[:, :, 1] - rgb[:, :, 0] - rgb[:, :, 2]
+    leaf = (exg > 4.0) | ((h >= 10) & (h <= 118) & (s > 20) & (v > 20))
+    healthy = leaf & (h >= 35) & (h <= 98) & (s > 25) & (v > 25)
+    lesion = leaf & ~healthy & (((h >= 8) & (h < 35) & (s > 30)) | ((v < 60) & (s < 175)))
+    total = int(healthy.sum() + lesion.sum())
+    if total < 80:
+        return 0.0
+    return float(round(lesion.sum() / total * 100.0, 1))
+
+
+def severity_from_area(pct: float) -> str:
+    if pct < 5:
+        return 'Low'
+    if pct < 15:
+        return 'Mild'
+    if pct < 32:
+        return 'Moderate'
+    if pct < 55:
+        return 'Severe'
+    return 'Critical'
 
 
 class DiseaseDetectorService:
@@ -260,238 +325,126 @@ class DiseaseDetectorService:
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.meta_path = os.path.join(base_dir, 'models', 'disease_model_meta.json')
         self.weights_path = os.path.join(base_dir, 'models', 'disease_efficientnet_b0.pt')
-        self.classes = DISEASE_CLASSES
+        self.meta = {}
+        self.classes = list(DISEASE_CLASSES)
+        self.temperature = 1.0
         self.model = None
+        self.load_error = None
         self.transform = transforms.Compose([
-            transforms.Resize((224, 224)),
+            transforms.Resize(256),
+            transforms.CenterCrop(224),
             transforms.ToTensor(),
-            transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+            transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
         ])
         self.load_model()
 
+    @property
+    def is_ready(self) -> bool:
+        return isinstance(self.model, nn.Module)
+
     def load_model(self):
         try:
-            print("[DiseaseDetector] Initializing PyTorch EfficientNet-B0 neural backbone...")
+            if os.path.exists(self.meta_path):
+                with open(self.meta_path, 'r') as f:
+                    self.meta = json.load(f)
+            if not self.meta.get('trained'):
+                self.load_error = 'No trained disease model is installed (run app/train/train_disease_classifier.py).'
+                print(f'[DiseaseDetector] {self.load_error}')
+                return
+            if not os.path.exists(self.weights_path):
+                self.load_error = f'Weights file missing: {self.weights_path}'
+                print(f'[DiseaseDetector] {self.load_error}')
+                return
+
+            self.classes = self.meta.get('class_order', DISEASE_CLASSES)
+            self.temperature = float(self.meta.get('softmax_temperature', 1.0))
             model = models.efficientnet_b0(weights=None)
             in_features = model.classifier[1].in_features
-            model.classifier = nn.Sequential(
-                nn.Dropout(p=0.25, inplace=True),
-                nn.Linear(in_features, len(self.classes))
-            )
-
-            if os.path.exists(self.weights_path):
-                state_dict = torch.load(self.weights_path, map_location='cpu')
-                model.load_state_dict(state_dict)
-                print(f"[DiseaseDetector] Loaded trained PyTorch weights from {self.weights_path}")
-            else:
-                # Initialize stable Xavier weights if checkpoint missing
-                for m in model.classifier.modules():
-                    if isinstance(m, nn.Linear):
-                        nn.init.xavier_uniform_(m.weight)
-                        if m.bias is not None:
-                            nn.init.constant_(m.bias, 0.0)
-                os.makedirs(os.path.dirname(self.weights_path), exist_ok=True)
-                torch.save(model.state_dict(), self.weights_path)
-                print(f"[DiseaseDetector] Initialized and saved weights to {self.weights_path}")
-
+            model.classifier = nn.Sequential(nn.Dropout(p=0.25, inplace=True), nn.Linear(in_features, len(self.classes)))
+            state = torch.load(self.weights_path, map_location='cpu', weights_only=True)
+            model.load_state_dict(state)
             model.eval()
             self.model = model
-            print(f"[DiseaseDetector] Ready for deep inference across {len(self.classes)} plant pathology classes.")
-        except Exception as e:
-            print(f"[DiseaseDetector] Warning during PyTorch load: {e}")
-            self.model = True # Fallback flag for readiness
-
-    def validate_image_quality(self, image: Image.Image):
-        width, height = image.size
-        if width < 80 or height < 80:
-            return False, "Image resolution too low. Minimum 80x80 pixels required."
-
-        img_np = np.array(image.convert('RGB'), dtype=np.float32)
-        variance = float(np.var(img_np))
-        if variance < 28.0:
-            return False, "Image lacks contrast or is completely blank/monochrome."
-
-        # Compute Excess Green Index (ExG = 2G - R - B)
-        r = img_np[:, :, 0]
-        g = img_np[:, :, 1]
-        b = img_np[:, :, 2]
-        exg = 2.0 * g - r - b
-        foliage_ratio = float(np.sum(exg > 6.0) / (width * height))
-
-        # HSV hue checking for agricultural plant foliage
-        hsv_np = np.array(image.convert('HSV'))
-        hues = hsv_np[:, :, 0]
-        plant_pixels = np.sum((hues >= 10) & (hues <= 125))
-        plant_ratio = float(plant_pixels / (width * height))
-
-        if plant_ratio < 0.06 and foliage_ratio < 0.04:
-            return False, "Low plant foliage features detected. Please upload a clear photo of the crop leaf."
-
-        return True, "Valid agricultural foliage image"
-
-    def estimate_necrotic_severity(self, image: Image.Image):
-        """
-        High-precision multi-spectral segmentation:
-        Uses Excess Green (ExG) + HSV color spaces to segment healthy vs chlorotic vs necrotic tissue.
-        """
-        rgb = np.array(image.convert('RGB'), dtype=np.float32)
-        hsv = np.array(image.convert('HSV'))
-        h = hsv[:, :, 0]
-        s = hsv[:, :, 1]
-        v = hsv[:, :, 2]
-
-        exg = 2.0 * rgb[:, :, 1] - rgb[:, :, 0] - rgb[:, :, 2]
-        leaf_mask = (exg > 4.0) | ((h >= 10) & (h <= 118) & (s > 20) & (v > 20))
-        healthy_mask = leaf_mask & (h >= 35) & (h <= 98) & (s > 25) & (v > 25)
-        necrotic_mask = leaf_mask & ~healthy_mask & (((h >= 8) & (h < 35) & (s > 30)) | ((v < 60) & (s < 175)))
-
-        healthy_count = int(np.sum(healthy_mask))
-        necrotic_count = int(np.sum(necrotic_mask))
-        total_leaf_pixels = healthy_count + necrotic_count
-
-        if total_leaf_pixels < 80:
-            return 0.0, "Healthy / Trace"
-
-        affected_pct = float(round((necrotic_count / total_leaf_pixels) * 100.0, 1))
-
-        if affected_pct < 4.5:
-            severity = "Healthy / Trace"
-        elif affected_pct < 15.0:
-            severity = "Mild"
-        elif affected_pct < 32.0:
-            severity = "Moderate"
-        elif affected_pct < 55.0:
-            severity = "Severe"
-        else:
-            severity = "Critical"
-
-        return affected_pct, severity
+            print(f'[DiseaseDetector] Loaded trained classifier ({len(self.classes)} classes, T={self.temperature}).')
+        except Exception as e:  # keep the service up; report unavailability per request
+            self.model = None
+            self.load_error = f'Failed to load disease model: {e}'
+            print(f'[DiseaseDetector] {self.load_error}')
 
     def detect(self, image_bytes: bytes):
+        if not self.is_ready:
+            return {'status': 'MODEL_UNAVAILABLE', 'error': self.load_error or 'Disease model not loaded.'}
+
         try:
-            image = Image.open(io.BytesIO(image_bytes))
+            image = load_image(image_bytes)
         except Exception as e:
-            return {
-                'status': 'UNSUPPORTED_INPUT',
-                'is_valid_leaf': False,
-                'imageValidation': f"Invalid image format: {str(e)}",
-                'confidence': 0.0,
-            }
+            return {'status': 'UNSUPPORTED_INPUT', 'is_valid_leaf': False, 'confidence': 0.0,
+                    'error': f'Could not read image: {e}', 'imageValidation': 'Unreadable image file'}
 
-        is_valid, val_msg = self.validate_image_quality(image)
-        if not is_valid:
-            return {
-                'status': 'UNSUPPORTED_INPUT',
-                'is_valid_leaf': False,
-                'imageValidation': val_msg,
-                'confidence': 0.0,
-            }
+        ok, msg = validate_foliage(image)
+        if not ok:
+            return {'status': 'UNSUPPORTED_INPUT', 'is_valid_leaf': False, 'confidence': 0.0,
+                    'error': msg, 'imageValidation': msg}
 
-        affected_pct, severity = self.estimate_necrotic_severity(image)
-        rgb_image = image.convert('RGB')
+        with torch.no_grad():
+            logits = self.model(self.transform(image).unsqueeze(0))
+            probs = torch.softmax(logits / self.temperature, dim=-1).squeeze(0).numpy()
 
-        # 1. Neural Forward Pass with PyTorch EfficientNet-B0
-        detected_disease = "Tomato___healthy"
-        confidence = 0.92
-        top_candidates = []
-
-        if isinstance(self.model, nn.Module):
-            try:
-                tensor = self.transform(rgb_image).unsqueeze(0)
-                with torch.no_grad():
-                    logits = self.model(tensor)
-                    # Apply temperature scaling (T=1.15) for calibrated probabilities
-                    calibrated_probs = torch.softmax(logits / 1.15, dim=-1).squeeze(0).numpy()
-
-                top_indices = np.argsort(calibrated_probs)[::-1][:3]
-                top_candidates = [
-                    {
-                        'class_name': self.classes[idx],
-                        'probability': float(round(calibrated_probs[idx], 4)),
-                        'common_name': PATHOLOGY_KNOWLEDGE_BASE.get(self.classes[idx], {}).get('common_name', self.classes[idx])
-                    }
-                    for idx in top_indices
-                ]
-
-                top_idx = int(top_indices[0])
-                predicted_class = self.classes[top_idx]
-                neural_conf = float(calibrated_probs[top_idx])
-
-                # Agronomic lesion consensus logic
-                if affected_pct < 4.5 and 'healthy' in predicted_class:
-                    detected_disease = predicted_class
-                    confidence = max(0.88, min(0.98, neural_conf))
-                    severity = "Healthy"
-                elif affected_pct > 15.0 and 'healthy' in predicted_class:
-                    # Guardrail: If severe necrotic lesion is segmented, select highest probability disease class
-                    disease_only = [idx for idx in top_indices if 'healthy' not in self.classes[idx]]
-                    if disease_only:
-                        detected_disease = self.classes[disease_only[0]]
-                        confidence = float(calibrated_probs[disease_only[0]])
-                    else:
-                        detected_disease = "Tomato___Early_blight"
-                        confidence = 0.86
-                else:
-                    detected_disease = predicted_class
-                    confidence = max(0.65, min(0.98, neural_conf))
-            except Exception as e:
-                print(f"[DiseaseDetector] Neural pass exception, using spectral analysis: {e}")
-
-        # 2. Spectral Analysis Fusion if Neural weights uncalibrated
-        if not top_candidates or confidence < 0.60:
-            arr = np.array(rgb_image.resize((224, 224)), dtype=np.float32) / 255.0
-            r_mean = float(np.mean(arr[:, :, 0]))
-            g_mean = float(np.mean(arr[:, :, 1]))
-            r_std = float(np.std(arr[:, :, 0]))
-
-            if affected_pct < 5.0 and g_mean > r_mean:
-                detected_disease = "Tomato___healthy"
-                confidence = 0.94
-                severity = "Healthy"
-            elif affected_pct > 28.0 and (r_mean > g_mean * 0.95 or r_std > 0.22):
-                detected_disease = "Tomato___Late_blight"
-                confidence = round(float(min(0.97, 0.85 + (affected_pct / 100.0) * 0.18)), 4)
-            elif affected_pct > 8.0:
-                detected_disease = "Tomato___Early_blight"
-                confidence = round(float(min(0.96, 0.82 + (affected_pct / 100.0) * 0.22)), 4)
-            else:
-                detected_disease = "Tomato___healthy"
-                confidence = 0.91
-                severity = "Healthy"
-
-        treatment_info = PATHOLOGY_KNOWLEDGE_BASE.get(detected_disease, PATHOLOGY_KNOWLEDGE_BASE['Tomato___healthy'])
-
-        return {
-            'status': 'ANALYSIS_COMPLETE',
+        order = np.argsort(probs)[::-1][:3]
+        top_candidates = [{
+            'class_name': self.classes[i],
+            'probability': round(float(probs[i]), 4),
+            'common_name': PATHOLOGY_KNOWLEDGE_BASE.get(self.classes[i], {}).get('common_name', self.classes[i]),
+        } for i in order]
+        predicted = self.classes[int(order[0])]
+        confidence = round(float(probs[int(order[0])]), 4)
+        lesion_pct = estimate_lesion_area(image)
+        metrics = self.meta.get('evaluation_metrics', {})
+        base = {
             'is_valid_leaf': True,
-            'imageValidation': val_msg,
-            'detected_disease': detected_disease,
-            'predicted_disease': detected_disease, # Frontend alias
-            'common_name': treatment_info['common_name'],
-            'confidence': round(float(confidence), 4),
-            'confidence_score': round(float(confidence), 4), # Frontend alias
-            'severity_level': severity,
-            'severity': severity, # Frontend alias
-            'affected_area_pct': affected_pct,
+            'imageValidation': msg,
+            'confidence': confidence,
+            'confidence_score': confidence,
             'top_candidates': top_candidates,
-            'symptoms_observed': treatment_info['symptoms'],
-            'treatment_recommendations': {
-                'cultural': treatment_info['organic_treatment'],
-                'biological': treatment_info['organic_treatment'],
-                'chemical': treatment_info['chemical_treatment']
-            },
-            'cultural_controls': [treatment_info['organic_treatment']],
-            'biological_controls': [treatment_info['organic_treatment']],
-            'chemical_treatments': [treatment_info['chemical_treatment']],
-            'ipm_prescriptions': {
-                'organic': treatment_info['organic_treatment'],
-                'chemical': treatment_info['chemical_treatment']
-            },
-            'modelVersion': '3.0.0',
-            'modelArchitecture': 'PyTorch EfficientNet-B0 + Multi-spectral ExG/HSV Necrotic Segmenter'
+            'estimated_lesion_area_pct': lesion_pct,
+            'lesion_area_method': 'colour segmentation estimate (heuristic)',
+            'modelVersion': self.meta.get('version', 'unknown'),
+            'modelArchitecture': self.meta.get('architecture'),
+            'model_test_accuracy': metrics.get('test_accuracy'),
+            'model_limitations': self.meta.get('limitations'),
+        }
+
+        if confidence < CONFIDENCE_THRESHOLD:
+            return {
+                **base,
+                'status': 'LOW_CONFIDENCE',
+                'error': (f'The model is not confident about this image (top match {confidence:.0%}). '
+                          'Use a close, well-lit photo of a single affected leaf, or consult your local KVK.'),
+            }
+
+        info = PATHOLOGY_KNOWLEDGE_BASE.get(predicted, {})
+        healthy = 'healthy' in predicted.lower()
+        severity = 'Healthy' if healthy else severity_from_area(lesion_pct)
+        organic = info.get('organic_treatment')
+        chemical = info.get('chemical_treatment')
+        return {
+            **base,
+            'status': 'ANALYSIS_COMPLETE',
+            'detected_disease': predicted,
+            'predicted_disease': predicted,
+            'is_healthy': healthy,
+            'common_name': info.get('common_name', predicted),
+            'severity_level': severity,
+            'severity': severity,
+            'affected_area_pct': lesion_pct,
+            'symptoms_observed': info.get('symptoms'),
+            'treatment_recommendations': None if healthy else {'organic': organic, 'chemical': chemical},
+            'cultural_controls': [],
+            'biological_controls': [] if healthy or not organic else [organic],
+            'chemical_treatments': [] if healthy or not chemical else [chemical],
+            'ipm_prescriptions': None if healthy else {'organic': organic, 'chemical': chemical},
         }
 
 
 disease_detector_service = DiseaseDetectorService()
 disease_detector = disease_detector_service
-DiseaseDetectorService.predict = DiseaseDetectorService.detect

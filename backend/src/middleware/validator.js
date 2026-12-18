@@ -1,25 +1,15 @@
 function validateRequest(schema) {
   return (req, res, next) => {
-    try {
-      const parsed = schema.parse(req.body);
-      req.body = parsed;
-      next();
-    } catch (err) {
-      if (err.errors) {
-        return res.status(400).json({
-          success: false,
-          error: 'Validation failed',
-          details: err.errors.map(e => ({
-            field: e.path.join('.'),
-            message: e.message
-          }))
-        });
-      }
+    const parsed = schema.safeParse(req.body || {});
+    if (!parsed.success) {
       return res.status(400).json({
         success: false,
-        error: 'Invalid request data'
+        error: 'Validation failed',
+        details: parsed.error.errors.map((e) => ({ field: e.path.join('.'), message: e.message })),
       });
     }
+    req.body = parsed.data;
+    next();
   };
 }
 

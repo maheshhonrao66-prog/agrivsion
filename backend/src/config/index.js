@@ -1,68 +1,110 @@
 const path = require('path');
+const crypto = require('crypto');
 require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 
+const env = process.env.NODE_ENV || 'development';
+const isProduction = env === 'production';
+
+function list(value) {
+  return (value || '').split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+// The ML service URL must include a scheme. Render's `fromService.property: host`
+// yields a bare hostname, so normalise it rather than producing invalid URLs.
+function normaliseUrl(value, fallback) {
+  const raw = (value || fallback || '').trim().replace(/\/+$/, '');
+  if (!raw) return raw;
+  return /^https?:\/\//i.test(raw) ? raw : `http://${raw}`;
+}
+
+function resolveJwtSecret() {
+  const secret = process.env.JWT_SECRET || '';
+  if (secret.length >= 32) return secret;
+  if (isProduction) {
+    throw new Error('JWT_SECRET must be set to a random string of at least 32 characters in production.');
+  }
+  if (secret) {
+    console.warn('[Security] JWT_SECRET is shorter than 32 characters; use a longer secret.');
+    return secret;
+  }
+  // Development only: a per-process random secret (tokens reset on restart).
+  console.warn('[Security] JWT_SECRET not set; using a random development secret. Logins will reset on restart.');
+  return crypto.randomBytes(48).toString('hex');
+}
+
 const config = {
-  env: process.env.NODE_ENV || 'development',
+  env,
+  isProduction,
   port: parseInt(process.env.PORT, 10) || 5000,
-  jwtSecret: process.env.JWT_SECRET || 'agrivision_production_jwt_secret_key_2026_secured',
+  jwtSecret: resolveJwtSecret(),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
-  
-  // Database configuration
+  // Comma-separated emails that are granted the admin role at registration / startup.
+  adminEmails: list(process.env.ADMIN_EMAILS).map((e) => e.toLowerCase()),
+  trustProxy: process.env.TRUST_PROXY !== undefined ? process.env.TRUST_PROXY : (isProduction ? '1' : 'loopback'),
+
   database: {
-    url: process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/agrivision',
-    host: process.env.DB_HOST || 'localhost',
-    port: parseInt(process.env.DB_PORT, 10) || 5432,
-    user: process.env.DB_USER || 'postgres',
-    password: process.env.DB_PASSWORD || 'postgres',
-    database: process.env.DB_NAME || 'agrivision',
+    // Leave DATABASE_URL empty to use the embedded PostgreSQL (PGlite) store in LOCAL_DB_DIR.
+    url: (process.env.DATABASE_URL || '').trim(),
     ssl: process.env.DB_SSL === 'true',
-    maxPool: parseInt(process.env.DB_MAX_POOL, 10) || 20,
+    maxPool: parseInt(process.env.DB_MAX_POOL, 10) || 10,
+    localDir: process.env.LOCAL_DB_DIR
+      ? path.resolve(process.env.LOCAL_DB_DIR)
+      : path.resolve(__dirname, '../../data/pglite'),
+    // In production, refuse to silently fall back to a local store if DATABASE_URL fails.
+    allowLocalFallback: process.env.ALLOW_LOCAL_DB === 'true' || !isProduction,
   },
 
-  // Redis configuration
   redis: {
-    url: process.env.REDIS_URL || 'redis://localhost:6379',
-    host: process.env.REDIS_HOST || 'localhost',
-    port: parseInt(process.env.REDIS_PORT, 10) || 6379,
-    password: process.env.REDIS_PASSWORD || undefined,
+    url: (process.env.REDIS_URL || '').trim(),
   },
 
-  // ML Service
-  mlServiceUrl: process.env.ML_SERVICE_URL || 'http://localhost:8000',
+  mlServiceUrl: normaliseUrl(process.env.ML_SERVICE_URL, 'http://localhost:8000'),
+  mlServiceToken: (process.env.ML_SERVICE_TOKEN || '').trim(),
+  mlTimeouts: {
+    json: parseInt(process.env.ML_TIMEOUT_MS, 10) || 20000,
+    image: parseInt(process.env.ML_IMAGE_TIMEOUT_MS, 10) || 45000,
+  },
 
-  // Object Storage / MinIO
   storage: {
-    endpoint: process.env.MINIO_ENDPOINT || 'localhost',
-    port: parseInt(process.env.MINIO_PORT, 10) || 9000,
-    useSSL: process.env.MINIO_USE_SSL === 'true',
-    accessKey: process.env.MINIO_ACCESS_KEY || 'minioadmin',
-    secretKey: process.env.MINIO_SECRET_KEY || 'minioadmin',
-    bucket: process.env.MINIO_BUCKET || 'agrivision-uploads',
-    uploadDir: path.resolve(__dirname, '../../uploads'),
+    uploadDir: process.env.UPLOAD_DIR
+      ? path.resolve(process.env.UPLOAD_DIR)
+      : path.resolve(__dirname, '../../uploads'),
+    maxFileBytes: 10 * 1024 * 1024,
   },
 
-  // External APIs
   weatherApi: {
     baseUrl: process.env.WEATHER_API_BASE_URL || 'https://api.open-meteo.com/v1',
-    historicalUrl: process.env.WEATHER_ARCHIVE_URL || 'https://archive-api.open-meteo.com/v1',
+    archiveUrl: process.env.WEATHER_ARCHIVE_URL || 'https://archive-api.open-meteo.com/v1',
+  },
+
+  market: {
+    // data.gov.in API key for the Agmarknet "current daily price" dataset.
+    dataGovApiKey: (process.env.DATA_GOV_IN_API_KEY || '').trim(),
+    resourceId: process.env.AGMARKNET_RESOURCE_ID || '9ef84268-d588-465a-a308-a864a43d0070',
+    refreshMinutes: parseInt(process.env.MARKET_REFRESH_MINUTES, 10) || 360,
   },
 
   rateLimit: {
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: parseInt(process.env.RATE_LIMIT_MAX, 10) || 300,
+    windowMs: 15 * 60 * 1000,
+    max: parseInt(process.env.RATE_LIMIT_MAX, 10) || 600,
+    authMax: parseInt(process.env.AUTH_RATE_LIMIT_MAX, 10) || 20,
   },
 
-  corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:5173,http://localhost:3000,http://localhost:8080,http://127.0.0.1:5173,http://127.0.0.1:3000,http://127.0.0.1:8080').split(','),
+  corsOrigins: list(process.env.CORS_ORIGIN || 'http://localhost:5173,http://127.0.0.1:5173'),
+  // Optional regex for preview deployments, e.g. ^https://agrivision-[a-z0-9-]+\.vercel\.app$
+  corsOriginRegex: process.env.CORS_ORIGIN_REGEX ? new RegExp(process.env.CORS_ORIGIN_REGEX) : null,
+
+  llm: {
+    geminiApiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || null,
+    openAiApiKey: process.env.OPENAI_API_KEY || process.env.LLM_API_KEY || null,
+    baseUrl: process.env.LLM_BASE_URL || null,
+    model: process.env.LLM_MODEL || null,
+    timeoutMs: parseInt(process.env.LLM_TIMEOUT_MS, 10) || 12000,
+  },
 };
 
-if (config.env === 'production') {
-  const secret = process.env.JWT_SECRET || '';
-  if (secret.length < 32) {
-    console.warn('[Security Notice] Production deployment should specify a unique JWT_SECRET of at least 32 characters.');
-  }
-  if (!process.env.DATABASE_URL) {
-    console.warn('[Database Notice] DATABASE_URL is not set; falling back to persistent local storage store.');
-  }
+if (config.corsOrigins.includes('*')) {
+  console.warn('[Security] CORS_ORIGIN contains "*"; any website can call this API from a browser.');
 }
 
 module.exports = config;

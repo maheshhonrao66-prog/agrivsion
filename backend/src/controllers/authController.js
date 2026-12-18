@@ -4,149 +4,118 @@ const { v4: uuidv4 } = require('uuid');
 const db = require('../db');
 const config = require('../config');
 
-// Register new user
+// Used so that logins for unknown emails take as long as real ones.
+const DUMMY_HASH = bcrypt.hashSync('agrivision-timing-equaliser', 10);
+
+const roleFor = (email) => (config.adminEmails.includes(email) ? 'admin' : 'farmer');
+
+function signToken(user) {
+  return jwt.sign({ id: user.id }, config.jwtSecret, { expiresIn: config.jwtExpiresIn });
+}
+
+function publicUser(u) {
+  return {
+    id: u.id,
+    email: u.email,
+    full_name: u.full_name,
+    role: u.role,
+    phone: u.phone || null,
+    preferred_language: u.preferred_language || 'en',
+  };
+}
+
 async function register(req, res, next) {
   try {
-    const { email, password, full_name, phone, role, preferred_language } = req.body;
+    const { password, full_name, phone, preferred_language } = req.body;
+    const email = req.body.email.toLowerCase();
 
-    // Check if email already exists
-    const existing = await db.query('SELECT id FROM users WHERE email = $1', [email.toLowerCase()]);
-    if (existing.rows.length > 0) {
-      return res.status(409).json({
-        success: false,
-        error: 'An account with this email address already exists. Please log in.'
-      });
+    const existing = await db.query('SELECT id FROM users WHERE email = $1', [email]);
+    if (existing.rows.length) {
+      return res.status(409).json({ success: false, error: 'An account with this email already exists. Please log in.' });
     }
 
-    const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash(password, salt);
-    const userId = `usr-${uuidv4()}`;
-
+    const user = {
+      id: `usr-${uuidv4()}`,
+      email,
+      full_name,
+      role: roleFor(email),
+      phone: phone || null,
+      preferred_language: preferred_language || 'en',
+    };
+    const passwordHash = await bcrypt.hash(password, 12);
     await db.query(
       `INSERT INTO users (id, email, password_hash, full_name, role, phone, preferred_language)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [userId, email.toLowerCase(), passwordHash, full_name, role || 'farmer', phone || null, preferred_language || 'en']
+      [user.id, email, passwordHash, full_name, user.role, user.phone, user.preferred_language]
     );
 
-    const token = jwt.sign(
-      { id: userId, email: email.toLowerCase(), role: role || 'farmer' },
-      config.jwtSecret,
-      { expiresIn: config.jwtExpiresIn }
-    );
-
-    res.status(201).json({
-      success: true,
-      message: 'Account registered successfully',
-      token,
-      user: {
-        id: userId,
-        email: email.toLowerCase(),
-        full_name,
-        role: role || 'farmer',
-        phone: phone || null,
-        preferred_language: preferred_language || 'en',
-      }
-    });
+    res.status(201).json({ success: true, message: 'Account registered successfully', token: signToken(user), user: publicUser(user) });
   } catch (err) {
+    if (err.code === '23505') {
+      return res.status(409).json({ success: false, error: 'An account with this email already exists. Please log in.' });
+    }
     next(err);
   }
 }
 
-// Log in existing user
 async function login(req, res, next) {
   try {
-    const { email, password } = req.body;
-
-    const result = await db.query('SELECT * FROM users WHERE email = $1', [email.toLowerCase()]);
-    if (result.rows.length === 0) {
-      return res.status(401).json({
-        success: false,
-        error: 'Invalid email or password'
-      });
-    }
-
+    const email = req.body.email.toLowerCase();
+    const result = await db.query('SELECT * FROM users WHERE email = $1', [email]);
     const user = result.rows[0];
-    const isMatch = await bcrypt.compare(password, user.password_hash);
-    if (!isMatch) {
-      return res.status(401).json({
-        success: false,
-        error: 'Invalid email or password'
-      });
+    const ok = await bcrypt.compare(req.body.password, user ? user.password_hash : DUMMY_HASH);
+    if (!user || !ok) {
+      return res.status(401).json({ success: false, error: 'Invalid email or password' });
     }
 
-    const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
-      config.jwtSecret,
-      { expiresIn: config.jwtExpiresIn }
-    );
+    // Keep the admin role in sync with ADMIN_EMAILS.
+    const desiredRole = config.adminEmails.includes(email) ? 'admin' : (user.role === 'admin' ? 'farmer' : user.role);
+    if (desiredRole !== user.role) {
+      await db.query('UPDATE users SET role = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2', [desiredRole, user.id]);
+      user.role = desiredRole;
+    }
 
-    // Fetch user's primary farm if any
-    const farmResult = await db.query('SELECT * FROM farms WHERE user_id = $1 ORDER BY is_primary DESC LIMIT 1', [user.id]);
-    const farm = farmResult.rows[0] || null;
-
+    const farmResult = await db.query('SELECT * FROM farms WHERE user_id = $1 ORDER BY is_primary DESC, created_at ASC LIMIT 1', [user.id]);
     res.json({
       success: true,
       message: 'Login successful',
-      token,
-      user: {
-        id: user.id,
-        email: user.email,
-        full_name: user.full_name,
-        role: user.role,
-        phone: user.phone,
-        preferred_language: user.preferred_language,
-      },
-      farm,
+      token: signToken(user),
+      user: publicUser(user),
+      farm: farmResult.rows[0] || null,
     });
   } catch (err) {
     next(err);
   }
 }
 
-// Get current authenticated user profile
 async function getMe(req, res, next) {
   try {
-    const userResult = await db.query('SELECT id, email, full_name, role, phone, preferred_language, created_at FROM users WHERE id = $1', [req.user.id]);
-    if (userResult.rows.length === 0) {
-      return res.status(404).json({ success: false, error: 'User profile not found' });
-    }
-
-    const user = userResult.rows[0];
-    const farmResult = await db.query('SELECT * FROM farms WHERE user_id = $1 ORDER BY is_primary DESC', [user.id]);
-
-    res.json({
-      success: true,
-      user,
-      farms: farmResult.rows,
-    });
+    const userResult = await db.query(
+      'SELECT id, email, full_name, role, phone, preferred_language, created_at FROM users WHERE id = $1',
+      [req.user.id]
+    );
+    if (!userResult.rows.length) return res.status(404).json({ success: false, error: 'User profile not found' });
+    const farmResult = await db.query('SELECT * FROM farms WHERE user_id = $1 ORDER BY is_primary DESC, created_at ASC', [req.user.id]);
+    res.json({ success: true, user: userResult.rows[0], farms: farmResult.rows });
   } catch (err) {
     next(err);
   }
 }
 
-// Update profile details
 async function updateProfile(req, res, next) {
   try {
     const { full_name, phone, preferred_language } = req.body;
     await db.query(
-      `UPDATE users SET full_name = COALESCE($1, full_name), phone = COALESCE($2, phone), preferred_language = COALESCE($3, preferred_language) WHERE id = $4`,
-      [full_name, phone, preferred_language, req.user.id]
+      `UPDATE users SET full_name = COALESCE($1, full_name), phone = COALESCE($2, phone),
+         preferred_language = COALESCE($3, preferred_language), updated_at = CURRENT_TIMESTAMP
+       WHERE id = $4`,
+      [full_name ?? null, phone ?? null, preferred_language ?? null, req.user.id]
     );
-
     const updated = await db.query('SELECT id, email, full_name, role, phone, preferred_language FROM users WHERE id = $1', [req.user.id]);
-    res.json({
-      success: true,
-      message: 'Profile updated successfully',
-      user: updated.rows[0],
-    });
+    res.json({ success: true, message: 'Profile updated successfully', user: updated.rows[0] });
   } catch (err) {
     next(err);
   }
 }
 
-module.exports = {
-  register,
-  login,
-  getMe,
-  updateProfile,
-};
+module.exports = { register, login, getMe, updateProfile };

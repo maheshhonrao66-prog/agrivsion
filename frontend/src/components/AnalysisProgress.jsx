@@ -12,7 +12,7 @@ export default function AnalysisProgress({
     'Validating input parameters & farm context',
     'Preprocessing agro-climatic & visual features',
     'Running calibrated inference model',
-    'Formulating ICAR-verified agronomic recommendations',
+    'Preparing agronomic recommendations',
   ],
   className = '',
 }) {

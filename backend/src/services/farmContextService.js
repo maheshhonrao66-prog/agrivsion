@@ -1,4 +1,5 @@
 const db = require('../db');
+const { HttpError } = require('../middleware/errorHandler');
 
 /**
  * Farm Context Service:
@@ -8,13 +9,13 @@ const db = require('../db');
 class FarmContextService {
   async getFullFarmContext(farmId, userId = null) {
     if (!farmId) {
-      throw new Error('Farm ID is required to retrieve farm context');
+      throw new HttpError(400, 'Farm ID is required.');
     }
 
     // 1. Fetch Farm
     const farmRes = await db.query('SELECT * FROM farms WHERE id = $1', [farmId]);
     if (farmRes.rows.length === 0) {
-      return null;
+      throw new HttpError(404, 'Farm not found.');
     }
     const farm = farmRes.rows[0];
 
@@ -22,7 +23,7 @@ class FarmContextService {
     if (userId && farm.user_id !== userId) {
       const userRes = await db.query('SELECT role FROM users WHERE id = $1', [userId]);
       if (userRes.rows.length === 0 || userRes.rows[0].role !== 'admin') {
-        throw new Error('Unauthorized access to farm context');
+        throw new HttpError(403, 'You do not have permission to access this farm.');
       }
     }
 

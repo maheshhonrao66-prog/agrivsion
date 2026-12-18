@@ -13,19 +13,22 @@ import { aiService } from '../services/api';
 import DataSourcePanel from '../components/DataSourcePanel';
 import LoadingSpinner from '../components/LoadingSpinner';
 
+const PREFS_KEY = 'agrivision_prefs';
+
 export default function Settings() {
   const { language, setLanguage, t } = useLanguage();
   const { user } = useAuth();
   const { farmContext, selectedFarm } = useFarm();
   const { theme, setTheme, isDark } = useTheme();
 
-  const [unitArea, setUnitArea] = useState('acre'); // acre, hectare, guntha
-  const [unitWeight, setUnitWeight] = useState('quintal'); // quintal, kg, ton
-  const [voiceEnabled, setVoiceEnabled] = useState(true);
-  const [alertWeather, setAlertWeather] = useState(true);
-  const [alertPest, setAlertPest] = useState(true);
-  const [alertIrrigation, setAlertIrrigation] = useState(true);
-  const [preferredMandi, setPreferredMandi] = useState('Baramati APMC');
+  const saved = (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'); } catch { return {}; } })();
+  const [unitArea, setUnitArea] = useState(saved.unitArea ?? 'acre'); // acre, hectare, guntha
+  const [unitWeight, setUnitWeight] = useState(saved.unitWeight ?? 'quintal'); // quintal, kg, ton
+  const [voiceEnabled, setVoiceEnabled] = useState(saved.voiceEnabled ?? true);
+  const [alertWeather, setAlertWeather] = useState(saved.alertWeather ?? true);
+  const [alertPest, setAlertPest] = useState(saved.alertPest ?? true);
+  const [alertIrrigation, setAlertIrrigation] = useState(saved.alertIrrigation ?? true);
+  const [preferredMandi, setPreferredMandi] = useState(saved.preferredMandi ?? '');
   const [showModelRegistry, setShowModelRegistry] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState(false);
 
@@ -38,6 +41,7 @@ export default function Settings() {
 
   const handleSave = (e) => {
     e.preventDefault();
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ unitArea, unitWeight, voiceEnabled, alertWeather, alertPest, alertIrrigation, preferredMandi }));
     setSaveFeedback(true);
     setTimeout(() => setSaveFeedback(false), 3000);
   };
@@ -77,7 +81,7 @@ export default function Settings() {
       {saveFeedback && (
         <div className="p-4 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-300 text-xs font-semibold rounded-xl flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
-          <span>Your platform preferences have been saved and applied.</span>
+          <span>Preferences saved on this device.</span>
         </div>
       )}
 
@@ -264,6 +268,7 @@ export default function Settings() {
             type="text"
             value={preferredMandi}
             onChange={(e) => setPreferredMandi(e.target.value)}
+            placeholder="e.g. your nearest APMC"
             className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs font-bold"
           />
         </div>

@@ -51,7 +51,7 @@ export default function EvidenceDrawer({ evidence }) {
                 <span>Benchmark Training Data</span>
               </div>
               <p className="text-xs text-slate-600 mb-1">
-                <strong>Source:</strong> {evidence.datasetSource || evidence.trainingDataset || evidence.treatmentSource || evidence.source || 'ICAR & Government Production Statistics'}
+                <strong>Source:</strong> {evidence.datasetSource || evidence.trainingDataset || evidence.treatmentSource || evidence.source || 'Not specified'}
               </p>
               {evidence.freshnessTimestamp && (
                 <p className="text-xs text-slate-500 flex items-center gap-1 mt-1">

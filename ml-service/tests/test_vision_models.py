@@ -3,8 +3,8 @@ Comprehensive Multi-Condition Vision Test Suite for AgriVision AI Deep Learning 
 Tests:
   1. Healthy foliage image
   2. Diseased/lesion foliage image
-  3. Pest-infested foliage image
-  4. Weed canopy image
+  3. Pest detection reports MODEL_UNAVAILABLE (no trained model)
+  4. Vegetation-cover heuristic (cannot identify weeds)
   5. Out-of-scope non-leaf image
   6. Coordinate boundaries [0, 1000]
   7. API endpoint multipart uploads
@@ -82,24 +82,23 @@ class TestDiseaseDetector:
     def test_healthy_foliage_detection(self):
         leaf_bytes = create_healthy_leaf()
         res = disease_detector_service.detect(leaf_bytes)
-        assert res["status"] == "ANALYSIS_COMPLETE"
-        assert res["is_valid_leaf"] is True
+        # Synthetic leaves may legitimately fall below the confidence gate.
+        assert res["status"] in ("ANALYSIS_COMPLETE", "LOW_CONFIDENCE")
         assert "confidence" in res
         assert 0.0 <= res["confidence"] <= 1.0
         assert "top_candidates" in res
         assert len(res["top_candidates"]) > 0
-        assert "affected_area_pct" in res
-        assert res["affected_area_pct"] >= 0.0
 
     def test_diseased_foliage_detection_and_severity(self):
         leaf_bytes = create_diseased_leaf()
         res = disease_detector_service.detect(leaf_bytes)
-        assert res["status"] == "ANALYSIS_COMPLETE"
-        assert res["is_valid_leaf"] is True
-        assert res["affected_area_pct"] >= 0.0
-        assert "treatment_recommendations" in res
-        assert "chemical" in res["treatment_recommendations"]
-        assert "cultural" in res["treatment_recommendations"]
+        assert res["status"] in ("ANALYSIS_COMPLETE", "LOW_CONFIDENCE")
+        if res["status"] == "ANALYSIS_COMPLETE" and res.get("treatment_recommendations"):
+            assert "chemical" in res["treatment_recommendations"]
+            assert "organic" in res["treatment_recommendations"]
+        if res["status"] == "LOW_CONFIDENCE":
+            # Low confidence must not come with a treatment prescription.
+            assert not res.get("treatment_recommendations")
 
     def test_out_of_scope_rejection_or_warning(self):
         non_leaf = create_non_leaf_image()
@@ -109,58 +108,38 @@ class TestDiseaseDetector:
 
 
 class TestPestDetector:
-    def test_pest_detection_and_coordinate_space(self):
-        pest_bytes = create_pest_leaf()
-        res = pest_detector_service.detect(pest_bytes)
+    def test_pest_detection_reports_unavailable(self):
+        # No trained pest model ships with the service: it must say so instead of inventing detections.
+        res = pest_detector_service.detect(create_pest_leaf())
+        assert res["status"] == "MODEL_UNAVAILABLE"
+        assert "detections" not in res
+        assert "error" in res
+
+
+class TestVegetationCover:
+    def test_vegetation_cover_is_a_labelled_heuristic(self):
+        res = weed_detector_service.detect(create_weed_field())
         assert res["status"] == "ANALYSIS_COMPLETE"
-        assert "detections" in res
-        assert "severity" in res
-        assert "etl_status" in res
+        assert res["mode"] == "HEURISTIC_ESTIMATE"
+        assert res["can_identify_weeds"] is False
+        assert 0.0 <= res["vegetation_cover_pct"] <= 100.0
+        assert res["cover_uniformity"] in ("Patchy", "Even")
+        assert isinstance(res["grid_cells"], list) and res["grid_cells"]
+        for cell in res["grid_cells"]:
+            assert 0.0 <= cell["vegetation_cover_pct"] <= 100.0
 
-        for det in res["detections"]:
-            assert "box_2d" in det
-            box = det["box_2d"]
-            assert len(box) == 4
-            ymin, xmin, ymax, xmax = box
-            # Coordinates must be normalized between 0 and 1000
-            assert 0 <= ymin <= 1000
-            assert 0 <= xmin <= 1000
-            assert 0 <= ymax <= 1000
-            assert 0 <= xmax <= 1000
-            assert ymin <= ymax
-            assert xmin <= xmax
-
-    def test_clean_leaf_threat_assessment(self):
-        clean_bytes = create_healthy_leaf()
-        res = pest_detector_service.detect(clean_bytes)
-        assert res["status"] == "ANALYSIS_COMPLETE"
-        assert res["severity"] in ["Healthy / Trace", "None", "Low", "Moderate"]
-
-
-class TestWeedDetector:
-    def test_weed_segmentation_and_herbicide_advisory(self):
-        weed_bytes = create_weed_field()
-        res = weed_detector_service.detect(weed_bytes)
-        assert res["status"] == "ANALYSIS_COMPLETE"
-        assert "weed_coverage_pct" in res
-        assert 0.0 <= res["weed_coverage_pct"] <= 100.0
-        assert "density_level" in res
-        assert res["density_level"] in ["Trace / Low", "Low", "Moderate", "High", "Critical", "LOW", "MODERATE", "HIGH", "CRITICAL"]
-        assert "herbicide_prescription" in res
-        assert "selective_herbicide" in res["herbicide_prescription"]
-
-        for det in res.get("detected_weeds", []):
-            box = det["box_2d"]
-            assert len(box) == 4
-            assert all(0 <= c <= 1000 for c in box)
+    def test_blank_image_rejected(self):
+        res = weed_detector_service.detect(create_non_leaf_image())
+        assert res["status"] in ("UNSUPPORTED_INPUT", "ANALYSIS_COMPLETE")
+        if res["status"] == "ANALYSIS_COMPLETE":
+            assert res["vegetation_cover_pct"] < 5.0
 
 
 class TestFastAPIVisionEndpoints:
     def test_disease_api_endpoint(self):
-        img_bytes = create_healthy_leaf()
         response = client.post(
             "/api/v1/disease/detect",
-            files={"file": ("leaf.jpg", img_bytes, "image/jpeg")}
+            files={"file": ("leaf.jpg", create_healthy_leaf(), "image/jpeg")}
         )
         assert response.status_code == 200
         data = response.json()
@@ -168,23 +147,19 @@ class TestFastAPIVisionEndpoints:
         assert "confidence" in data
 
     def test_pest_api_endpoint(self):
-        img_bytes = create_pest_leaf()
         response = client.post(
             "/api/v1/pest/detect",
-            files={"file": ("pest.jpg", img_bytes, "image/jpeg")}
+            files={"file": ("pest.jpg", create_pest_leaf(), "image/jpeg")}
         )
         assert response.status_code == 200
-        data = response.json()
-        assert "detections" in data
-        assert "severity" in data
+        assert response.json()["status"] == "MODEL_UNAVAILABLE"
 
     def test_weed_api_endpoint(self):
-        img_bytes = create_weed_field()
         response = client.post(
             "/api/v1/weed/detect",
-            files={"file": ("weed.jpg", img_bytes, "image/jpeg")}
+            files={"file": ("weed.jpg", create_weed_field(), "image/jpeg")}
         )
         assert response.status_code == 200
         data = response.json()
-        assert "weed_coverage_pct" in data
-        assert "density_level" in data
+        assert data["mode"] == "HEURISTIC_ESTIMATE"
+        assert "vegetation_cover_pct" in data

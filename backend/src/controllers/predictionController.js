@@ -5,485 +5,311 @@ const weatherService = require('../services/weatherService');
 const marketService = require('../services/marketService');
 const profitService = require('../services/profitService');
 const storageService = require('../services/storageService');
+const ml = require('../services/mlClient');
 const db = require('../db');
 const config = require('../config');
-const axios = require('axios');
+const { assertFarmAccess } = require('../middleware/auth');
 
-// Crop Recommendation
+const HTTP_BY_STATUS = {
+  success: 200,
+  unsupported_input: 422,
+  insufficient_data: 422,
+  low_confidence: 422,
+  service_unavailable: 503,
+};
+
+/** Sends an orchestrator result with an HTTP status matching its operational state. */
+function send(res, result, extra = {}) {
+  const code = HTTP_BY_STATUS[result.status] || 200;
+  res.status(code).json({ success: code === 200, ...result, ...extra });
+}
+
+const n = (v) => (v === undefined || v === null || v === '' ? undefined : Number(v));
+
 async function recommendCrops(req, res, next) {
   try {
-    const { 
-      farm_id, nitrogen, phosphorus, potassium, temperature, humidity, ph, rainfall,
-      soil_nitrogen, soil_phosphorus, soil_potassium, soil_ph, rainfall_mm, temperature_c, humidity_pct
-    } = req.body;
-
-    const n = nitrogen ?? soil_nitrogen;
-    const p = phosphorus ?? soil_phosphorus;
-    const k = potassium ?? soil_potassium;
-    const phVal = ph ?? soil_ph;
-    const temp = temperature ?? temperature_c;
-    const hum = humidity ?? humidity_pct;
-    const rain = rainfall ?? rainfall_mm;
-
-    const explicitInputs = { 
-      nitrogen: n, 
-      phosphorus: p, 
-      potassium: k, 
-      temperature: temp, 
-      humidity: hum, 
-      ph: phVal, 
-      rainfall: rain 
-    };
-
+    const b = req.body || {};
     const result = await aiOrchestrator.recommendCrops({
-      farmId: farm_id,
+      farmId: req.farm?.id,
       userId: req.user.id,
-      explicitInputs,
+      explicitInputs: {
+        nitrogen: n(b.nitrogen ?? b.soil_nitrogen),
+        phosphorus: n(b.phosphorus ?? b.soil_phosphorus),
+        potassium: n(b.potassium ?? b.soil_potassium),
+        ph: n(b.ph ?? b.soil_ph),
+        temperature: n(b.temperature ?? b.temperature_c),
+        humidity: n(b.humidity ?? b.humidity_pct),
+        rainfall: n(b.rainfall ?? b.rainfall_mm),
+      },
     });
-
-    if (result.status === 'unsupported_input' || result.status === 'insufficient_data') {
-      return res.status(422).json({ success: false, ...result });
-    }
-    if (result.status === 'service_unavailable') {
-      return res.status(503).json({ success: false, ...result });
-    }
-
-    res.json({ success: true, ...result });
+    send(res, result);
   } catch (err) {
     next(err);
   }
 }
 
-// Fertilizer Advisor
 async function adviseFertilizer(req, res, next) {
   try {
-    const { 
-      farm_id, crop_name, growth_stage, target_yield, farm_area_acres, 
-      soil_n, soil_p, soil_k, soil_ph,
-      target_yield_kg_per_acre, area_acres,
-      soil_nitrogen_kg_ha, soil_phosphorus_kg_ha, soil_potassium_kg_ha
-    } = req.body;
-
-    const cropName = crop_name;
-    const growthStage = growth_stage;
-    const targetYield = target_yield !== undefined ? target_yield : (target_yield_kg_per_acre !== undefined ? target_yield_kg_per_acre / 100 : undefined);
-    const farmAreaAcres = farm_area_acres !== undefined ? farm_area_acres : area_acres;
-
-    const sn = soil_n ?? soil_nitrogen_kg_ha;
-    const sp = soil_p ?? soil_phosphorus_kg_ha;
-    const sk = soil_k ?? soil_potassium_kg_ha;
-    const sph = soil_ph;
-
-    const explicitSoil = { soil_n: sn, soil_p: sp, soil_k: sk, soil_ph: sph };
-
+    const b = req.body;
+    const targetQ = b.target_yield_q_per_acre ?? b.target_yield
+      ?? (b.target_yield_kg_per_acre !== undefined ? b.target_yield_kg_per_acre / 100 : undefined);
     const result = await aiOrchestrator.adviseFertilizer({
-      farmId: farm_id,
+      farmId: req.farm?.id,
       userId: req.user.id,
-      cropName,
-      growthStage,
-      targetYield,
-      farmAreaAcres,
-      explicitSoil,
+      cropName: b.crop_name,
+      growthStage: b.growth_stage,
+      targetYieldQPerAcre: targetQ,
+      farmAreaAcres: b.farm_area_acres ?? b.area_acres,
+      explicitSoil: {
+        soil_n: b.soil_n ?? b.soil_nitrogen_kg_ha,
+        soil_p: b.soil_p ?? b.soil_phosphorus_kg_ha,
+        soil_k: b.soil_k ?? b.soil_potassium_kg_ha,
+        soil_ph: b.soil_ph,
+      },
     });
-
-    if (result.status === 'unsupported_input' || result.status === 'insufficient_data') {
-      return res.status(422).json({ success: false, ...result });
-    }
-    if (result.status === 'service_unavailable') {
-      return res.status(503).json({ success: false, ...result });
-    }
-
-    res.json({ success: true, ...result });
+    send(res, result);
   } catch (err) {
     next(err);
   }
 }
 
-// Disease Scan
-async function scanDisease(req, res, next) {
+function imageHandler(kind, run) {
+  return async (req, res, next) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ success: false, error: 'An image file is required (form field "image").' });
+      }
+      const stored = await storageService.saveFile(req.file, kind);
+      req.file.url = stored.url;
+      const result = await run(req);
+      send(res, result, { imageUrl: stored.url });
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
+const scanDisease = imageHandler('disease', (req) => aiOrchestrator.detectDisease({
+  farmId: req.farm?.id, userId: req.user.id, cropCycleId: req.cropCycle?.id, imageFile: req.file,
+}));
+
+const scanPest = imageHandler('pest', (req) => aiOrchestrator.detectPest({ imageFile: req.file }));
+
+const scanWeed = imageHandler('weed', (req) => aiOrchestrator.detectWeed({
+  farmId: req.farm?.id, userId: req.user.id, cropCycleId: req.cropCycle?.id, imageFile: req.file,
+}));
+
+async function universalScan(req, res, next) {
   try {
-    const file = req.file;
-    const { farm_id, crop_cycle_id } = req.body;
-
-    if (!file) {
-      return res.status(400).json({
-        success: false,
-        error: 'Image file is required for crop disease scan'
-      });
+    if (!req.file) {
+      return res.status(400).json({ success: false, error: 'A crop image is required. Please select or capture a photo.' });
     }
-
-    // Save file via Storage Service
-    const stored = await storageService.saveFile(file, 'disease');
-    file.url = stored.url;
-
-    const result = await aiOrchestrator.detectDisease({
-      farmId: farm_id,
-      userId: req.user.id,
-      cropCycleId: crop_cycle_id,
-      imageFile: file,
+    const stored = await storageService.saveFile(req.file, 'universal');
+    req.file.url = stored.url;
+    const result = await aiOrchestrator.universalCropScan({
+      farmId: req.farm?.id, userId: req.user.id, cropCycleId: req.cropCycle?.id, imageFile: req.file,
     });
-
-    if (result.status === 'low_confidence') {
-      return res.status(422).json({ success: false, ...result });
-    }
-    if (result.status === 'service_unavailable') {
-      return res.status(503).json({ success: false, ...result });
-    }
-
-    res.json({ success: true, ...result, imageUrl: stored.url });
+    const code = HTTP_BY_STATUS[result.status] || 200;
+    res.status(code).json({ success: code === 200, scan: result, ...result, imageUrl: stored.url });
   } catch (err) {
     next(err);
   }
 }
 
-// Pest Scan
-async function scanPest(req, res, next) {
-  try {
-    const file = req.file;
-    const { farm_id, crop_cycle_id } = req.body;
-
-    if (!file) {
-      return res.status(400).json({
-        success: false,
-        error: 'Image file is required for pest detection scan'
-      });
-    }
-
-    const stored = await storageService.saveFile(file, 'pest');
-    file.url = stored.url;
-
-    const result = await aiOrchestrator.detectPest({
-      farmId: farm_id,
-      userId: req.user.id,
-      cropCycleId: crop_cycle_id,
-      imageFile: file,
-    });
-
-    if (result.status === 'service_unavailable') {
-      return res.status(503).json({ success: false, ...result });
-    }
-
-    res.json({ success: true, ...result, imageUrl: stored.url });
-  } catch (err) {
-    next(err);
-  }
-}
-
-// Weed Scan
-async function scanWeed(req, res, next) {
-  try {
-    const file = req.file;
-    const { farm_id, crop_cycle_id } = req.body;
-
-    if (!file) {
-      return res.status(400).json({
-        success: false,
-        error: 'Field image file is required for weed segmentation scan'
-      });
-    }
-
-    const stored = await storageService.saveFile(file, 'weed');
-    file.url = stored.url;
-
-    const result = await aiOrchestrator.detectWeed({
-      farmId: farm_id,
-      userId: req.user.id,
-      cropCycleId: crop_cycle_id,
-      imageFile: file,
-    });
-
-    if (result.status === 'service_unavailable') {
-      return res.status(503).json({ success: false, ...result });
-    }
-
-    res.json({ success: true, ...result, imageUrl: stored.url });
-  } catch (err) {
-    next(err);
-  }
-}
-
-// Yield Prediction
 async function predictYield(req, res, next) {
   try {
-    const { farm_id, crop_cycle_id, crop_name, area_acres, rainfall_mm, temp_c, n_applied, p_applied, k_applied, soil_type, irrigation_type } = req.body;
-
+    const b = req.body;
     const result = await aiOrchestrator.predictYield({
-      farmId: farm_id,
+      farmId: req.farm?.id,
       userId: req.user.id,
-      cropCycleId: crop_cycle_id,
-      explicitData: { crop_name, area_acres, rainfall_mm, temp_c, n_applied, p_applied, k_applied, soil_type, irrigation_type },
+      cropCycleId: req.cropCycle?.id,
+      explicitData: {
+        crop_name: b.crop_name, area_acres: b.area_acres, rainfall_mm: b.rainfall_mm, temp_c: b.temp_c,
+        n_applied: b.n_applied, p_applied: b.p_applied, k_applied: b.k_applied,
+        soil_type: b.soil_type, irrigation_type: b.irrigation_type,
+      },
     });
-
-    if (result.status === 'unsupported_input' || result.status === 'insufficient_data') {
-      return res.status(422).json({ success: false, ...result });
-    }
-    if (result.status === 'service_unavailable') {
-      return res.status(503).json({ success: false, ...result });
-    }
-
-    res.json({ success: true, ...result });
+    send(res, result);
   } catch (err) {
     next(err);
   }
 }
 
-// Harvest Prediction
 async function predictHarvest(req, res, next) {
   try {
-    const { farm_id, crop_cycle_id, sowing_date, crop_name, crop_variety, current_temp_c, avg_temp_c, seven_day_gdd_rate } = req.body;
-
+    const b = req.body;
     const result = await aiOrchestrator.predictHarvest({
-      farmId: farm_id,
+      farmId: req.farm?.id,
       userId: req.user.id,
-      cropCycleId: crop_cycle_id,
-      explicitData: { sowing_date, crop_name, crop_variety, current_temp_c: current_temp_c ?? avg_temp_c, seven_day_gdd_rate },
+      cropCycleId: req.cropCycle?.id,
+      explicitData: {
+        sowing_date: b.sowing_date, crop_name: b.crop_name, crop_variety: b.crop_variety,
+        current_temp_c: b.current_temp_c ?? b.avg_temp_c, seven_day_gdd_rate: b.seven_day_gdd_rate,
+      },
     });
-
-    if (result.status === 'unsupported_input' || result.status === 'insufficient_data') {
-      return res.status(422).json({ success: false, ...result });
-    }
-    if (result.status === 'service_unavailable') {
-      return res.status(503).json({ success: false, ...result });
-    }
-
-    res.json({ success: true, ...result });
+    send(res, result);
   } catch (err) {
     next(err);
   }
 }
 
-// Farm Copilot: What Should I Do Today?
 async function getCopilotAdvisory(req, res, next) {
   try {
-    const { farmId } = req.params;
-    const advisory = await decisionEngine.getDailyFarmCopilot(farmId, req.user.id);
-    res.json({
-      success: true,
-      copilot: advisory,
-    });
+    const advisory = await decisionEngine.getDailyFarmCopilot(req.farm.id, req.user.id);
+    res.json({ success: true, copilot: advisory });
   } catch (err) {
     next(err);
   }
 }
 
-// AI Farmer Assistant / Consultation
 async function handleConsultation(req, res, next) {
   try {
-    const { farm_id, message, language } = req.body;
+    const { message, language } = req.body;
     const file = req.file || null;
-
+    if (!file && (!message || !String(message).trim())) {
+      return res.status(400).json({ success: false, error: 'A message or an image is required.' });
+    }
+    if (message && String(message).length > 4000) {
+      return res.status(400).json({ success: false, error: 'Message is too long (max 4000 characters).' });
+    }
     if (file) {
       const stored = await storageService.saveFile(file, 'consultation');
       file.url = stored.url;
     }
-
     const response = await consultationService.processFarmerMessage({
-      farmId: farm_id,
+      farmId: req.farm.id,
       userId: req.user.id,
-      message,
+      message: message ? String(message) : '',
       language: language || req.user.preferred_language || 'en',
       imageFile: file,
     });
-
-    res.json({
-      success: true,
-      consultation: response,
-    });
+    res.json({ success: true, consultation: response });
   } catch (err) {
     next(err);
   }
 }
 
-// Get Consultation History
 async function getConsultationHistory(req, res, next) {
   try {
-    const { farmId } = req.params;
-    const messages = await consultationService.getConversationHistory(farmId);
-    res.json({
-      success: true,
-      messages,
-    });
+    const messages = await consultationService.getConversationHistory(req.farm.id);
+    res.json({ success: true, messages });
   } catch (err) {
     next(err);
   }
 }
 
-// Get Model Versions & Registry
 async function getModelRegistry(req, res, next) {
   try {
-    const result = await db.query('SELECT * FROM model_versions ORDER BY training_date DESC');
+    const [registry, live] = await Promise.all([
+      db.query('SELECT * FROM model_versions ORDER BY module_type'),
+      ml.get('/api/v1/models/evaluation'),
+    ]);
     res.json({
       success: true,
-      models: result.rows,
+      models: registry.rows,
+      liveEvaluation: live, // real metadata/metrics from the ML service (null if offline)
     });
   } catch (err) {
     next(err);
   }
 }
 
-// Admin Overview & Telemetry
 async function getAdminOverview(req, res, next) {
   try {
-    const models = await db.query('SELECT * FROM model_versions ORDER BY training_date DESC');
-    const users = await db.query('SELECT COUNT(*) as count FROM users');
-    const farms = await db.query('SELECT COUNT(*) as count FROM farms');
-    const predictions = await db.query('SELECT * FROM prediction_requests ORDER BY created_at DESC LIMIT 20');
-    const scansCount = await db.query('SELECT COUNT(*) as count FROM disease_scans');
-    const outcomes = await db.query('SELECT * FROM yield_predictions WHERE actual_yield_kg_per_acre IS NOT NULL ORDER BY updated_at DESC LIMIT 10');
-
-    // Fetch FastAPI ML health
-    let mlHealth = null;
-    try {
-      const mlRes = await axios.get(`${config.mlServiceUrl}/health`, { timeout: 2000 });
-      mlHealth = mlRes.data;
-    } catch {
-      mlHealth = { status: 'offline' };
-    }
-
+    const [models, users, farms, predictions, scans, outcomes, live, health] = await Promise.all([
+      db.query('SELECT * FROM model_versions ORDER BY module_type'),
+      db.query('SELECT COUNT(*)::int AS count FROM users'),
+      db.query('SELECT COUNT(*)::int AS count FROM farms'),
+      db.query('SELECT id, user_id, farm_id, module_type, status, model_version_id, created_at FROM prediction_requests ORDER BY created_at DESC LIMIT 20'),
+      db.query('SELECT COUNT(*)::int AS count FROM disease_scans'),
+      db.query('SELECT * FROM yield_predictions WHERE actual_yield_kg_per_acre IS NOT NULL ORDER BY updated_at DESC LIMIT 10'),
+      ml.get('/api/v1/models/evaluation'),
+      ml.get('/health', 3000),
+    ]);
     res.json({
       success: true,
       stats: {
-        totalUsers: parseInt(users.rows?.[0]?.count || 0, 10),
-        totalFarms: parseInt(farms.rows?.[0]?.count || 0, 10),
-        totalDiseaseScans: parseInt(scansCount.rows?.[0]?.count || 0, 10),
-        modelsCount: models.rows?.length || 0,
+        totalUsers: users.rows[0]?.count || 0,
+        totalFarms: farms.rows[0]?.count || 0,
+        totalDiseaseScans: scans.rows[0]?.count || 0,
+        modelsCount: models.rows.length,
       },
       infrastructure: {
-        apiServer: { status: 'healthy', port: config.port, uptime: Math.round(process.uptime()) },
-        database: { connected: true, type: db.isPgConnected() ? 'PostgreSQL' : 'Embedded Persistent Store' },
-        mlMicroservice: mlHealth,
-        storage: { driver: config.storage.driver || 'local', bucket: config.storage.s3Bucket || 'agrivision-crops' }
+        apiServer: { status: 'healthy', uptime: Math.round(process.uptime()) },
+        database: { connected: true, type: db.getDriver() === 'pg' ? 'PostgreSQL' : 'Embedded PGlite' },
+        mlMicroservice: health || { status: 'offline' },
+        storage: { driver: 'local-disk', path: config.isProduction ? undefined : config.storage.uploadDir },
+        marketData: marketService.status(),
       },
-      models: models.rows || [],
-      recentPredictions: predictions.rows || [],
-      groundTruthOutcomes: outcomes.rows || [],
+      models: models.rows,
+      liveEvaluation: live,
+      recentPredictions: predictions.rows,
+      groundTruthOutcomes: outcomes.rows,
     });
   } catch (err) {
     next(err);
   }
 }
 
-// Weather Controller
 async function getWeather(req, res, next) {
   try {
     const farmId = req.params.farmId || req.query.farmId || req.query.farm_id;
+    if (farmId) {
+      // Farm-linked weather reveals the farm's location: owner/admin only.
+      if (!req.user) return res.status(401).json({ success: false, error: 'Log in to view farm weather.' });
+      await assertFarmAccess(req.user, farmId);
+    }
     const { latitude, longitude, location } = req.query;
     const weather = await weatherService.getWeather({
       farmId,
       latitude: latitude != null && latitude !== '' ? parseFloat(latitude) : undefined,
       longitude: longitude != null && longitude !== '' ? parseFloat(longitude) : undefined,
-      locationName: location
+      locationName: location ? String(location).slice(0, 100) : undefined,
     });
-    res.json({
-      success: true,
-      weather,
-    });
+    res.json({ success: weather.status === 'ANALYSIS_COMPLETE', weather });
   } catch (err) {
     next(err);
   }
 }
 
-// Market Observations
 async function getMarketObservations(req, res, next) {
   try {
-    const { commodity, state } = req.query;
-    const observations = await marketService.getMarketObservations(commodity, state);
-    res.json({
-      success: true,
-      observations,
-    });
+    const { commodity, state, limit } = req.query;
+    const observations = await marketService.getMarketObservations(commodity, state, limit);
+    res.json({ success: true, observations, market: marketService.status() });
   } catch (err) {
     next(err);
   }
 }
 
-// Market Forecast
 async function getMarketForecast(req, res, next) {
   try {
-    const { commodity } = req.params;
-    const forecast = await marketService.getCommodityForecast(commodity);
-    res.json({
-      success: true,
-      forecast,
-    });
+    const forecast = await marketService.getCommodityForecast(req.params.commodity, req.query.state);
+    res.json({ success: forecast.available === true, forecast });
   } catch (err) {
     next(err);
   }
 }
 
-// Profit Analysis
 async function calculateProfit(req, res, next) {
   try {
-    const { farm_id, crop_cycle_id, ...costs } = req.body;
-    const saved = await profitService.saveProfitAnalysis(farm_id, crop_cycle_id, costs);
-    res.json({
-      success: true,
-      profitAnalysis: saved,
-    });
+    const { farm_id, crop_cycle_id, ...inputs } = req.body;
+    if (!inputs.crop_name && req.cropCycle) inputs.crop_name = req.cropCycle.crop_name;
+    if (!req.farm) {
+      // No farm selected: compute only, nothing stored.
+      return res.json({ success: true, saved: false, profitAnalysis: profitService.calculateProfitMetrics(inputs) });
+    }
+    const saved = await profitService.saveProfitAnalysis(req.farm.id, req.cropCycle?.id, inputs);
+    res.json({ success: true, saved: true, profitAnalysis: saved });
   } catch (err) {
     next(err);
   }
 }
 
-// Profit History
 async function getProfitHistory(req, res, next) {
   try {
-    const { farmId } = req.params;
-    const analyses = await profitService.getProfitAnalyses(farmId);
-    res.json({
-      success: true,
-      analyses,
-    });
-  } catch (err) {
-    next(err);
-  }
-}
-
-// Universal Crop Scan (Unified Disease / Pest / Weed / Health)
-async function universalScan(req, res, next) {
-  try {
-    const { farm_id, crop_cycle_id } = req.body;
-    const imageFile = req.file;
-
-    if (!imageFile) {
-      return res.status(400).json({
-        success: false,
-        error: 'Crop image is required for scanning. Please select or capture a photo.',
-      });
-    }
-
-    const stored = await storageService.saveFile(imageFile, 'universal');
-    imageFile.url = stored.url;
-
-    const result = await aiOrchestrator.universalCropScan({
-      farmId: farm_id,
-      userId: req.user.id,
-      cropCycleId: crop_cycle_id,
-      imageFile,
-    });
-
-    if (result.status === 'unsupported_input') {
-      return res.status(422).json({
-        success: false,
-        scan: result,
-        ...result,
-        imageUrl: stored.url,
-      });
-    }
-
-    if (result.status === 'service_unavailable') {
-      return res.status(503).json({
-        success: false,
-        scan: result,
-        ...result,
-      });
-    }
-
-    res.json({
-      success: true,
-      scan: result,
-      imageUrl: stored.url,
-    });
+    const analyses = await profitService.getProfitAnalyses(req.farm.id);
+    res.json({ success: true, analyses });
   } catch (err) {
     next(err);
   }

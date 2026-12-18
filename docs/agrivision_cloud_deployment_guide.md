@@ -105,6 +105,11 @@ git push -u origin main
 5. Under **Environment Variables**, add:
    - `PYTHON_VERSION`: `3.11.9`
    - `PYTHONUNBUFFERED`: `1`
+   - `ML_SERVICE_TOKEN`: a long random string. Set the **same value** on the backend in Step 4. The ML service then rejects any `/api/*` call without the `X-Service-Token` header, so the public ML URL can't be used directly by other people.
+
+   > **Memory:** the disease model uses PyTorch. The free instance has 512 MB RAM and may run out of memory when the model loads. If `/health` reports `degraded` or the service restarts, switch to the Starter instance.
+
+   > **Shortcut:** `render.yaml` in the repo root is a Render Blueprint that creates both services and a shared, generated `ML_SERVICE_TOKEN`. Use **New + > Blueprint**, then fill in the variables marked `sync: false`.
 6. Click **"Create Web Service"**.
 7. Once deployment finishes, copy your public service URL (e.g., `https://agrivision-ml.onrender.com`). Verify by visiting `https://agrivision-ml.onrender.com/health`.
 
@@ -122,7 +127,7 @@ git push -u origin main
 | **Region** | Same region as ML service |
 | **Root Directory** | `backend` |
 | **Runtime** | `Node` |
-| **Build Command** | `npm install` |
+| **Build Command** | `npm ci --omit=dev` |
 | **Start Command** | `node src/server.js` |
 | **Instance Type** | Free |
 
@@ -130,13 +135,19 @@ git push -u origin main
 
 | Key | Value | Description |
 |---|---|---|
-| `NODE_ENV` | `production` | Enables production mode |
-| `PORT` | `5000` | Port handled by server |
-| `JWT_SECRET` | *(Click "Generate" on Render or paste 64 random characters)* | Token signing secret |
-| `DATABASE_URL` | `postgresql://postgres...` *(from Step 2)* | Supabase connection string |
-| `ML_SERVICE_URL` | `https://agrivision-ml.onrender.com` *(from Step 3)* | Link to deployed ML service |
-| `CORS_ORIGIN` | `*` | Allows requests from Vercel |
-| `WEATHER_API_BASE_URL` | `https://api.open-meteo.com/v1` | Live weather API |
+| `NODE_ENV` | `production` | Enables production mode (strict secret, DB and CORS checks) |
+| `JWT_SECRET` | *(Generate on Render, at least 32 characters)* | Token signing secret; startup fails if it's missing or short |
+| `DATABASE_URL` | `postgresql://postgres...` *(from Step 2)* | Required in production; the embedded dev database is not used |
+| `DB_SSL` | `true` | Required for Supabase / Neon |
+| `ML_SERVICE_URL` | `https://agrivision-ml.onrender.com` *(from Step 3)* | Public ML URL (free Render services can't receive private-network traffic) |
+| `ML_SERVICE_TOKEN` | *(same value as Step 3)* | Shared service secret |
+| `CORS_ORIGIN` | `https://<your-app>.vercel.app` | Your frontend URL(s), comma separated. Don't use `*`. |
+| `CORS_ORIGIN_REGEX` | *(optional)* `^https://agrivision-[a-z0-9-]+\.vercel\.app$` | Allows Vercel preview URLs |
+| `ADMIN_EMAILS` | `you@example.com` | Accounts with these emails get the admin role. Users cannot choose a role at sign-up. |
+| `DATA_GOV_IN_API_KEY` | *(optional, from data.gov.in)* | Live Agmarknet mandi prices. Without it, market pages say prices aren't configured. |
+| `GEMINI_API_KEY` | *(optional)* | LLM for free-form chat answers; structured answers work without it |
+
+   You don't need to set `PORT`: Render provides it.
 
 5. Click **"Create Web Service"**.
 6. When deployment finishes, copy the backend URL (e.g., `https://agrivision-backend.onrender.com`). Verify at `https://agrivision-backend.onrender.com/health`.
@@ -165,13 +176,32 @@ git push -u origin main
 
 ---
 
-## 8. Mobile & Field Verification Checklist
+## 8. What works, and its limits
+
+Know what the deployed system can and cannot do before showing it to farmers:
+
+| Feature | Status |
+|---|---|
+| Weather, irrigation and spray advice | Live Open-Meteo data for the farm's saved coordinates. A farm without coordinates gets no weather. |
+| Crop recommendation | Random-forest model. Inputs outside the training ranges are rejected, not guessed. Rainfall is growing-period rainfall, not annual. |
+| Yield prediction | CatBoost model trained on the repository dataset. Only the listed crops, soils and irrigation types are supported. |
+| Harvest window | Growing-degree-day phenology using real temperatures since sowing. |
+| Fertilizer advice | STCR targeted-yield equations with generic constants for many crops. Doses are capped at agronomic ceilings, and a warning appears when a cap applies. Needs a soil test. |
+| Disease detection | EfficientNet trained on PlantVillage, which is lab photos of single leaves. Field photos often return `LOW_CONFIDENCE`, and then no treatment is prescribed. |
+| Pest identification | **Not available**: no trained model ships with the service. The page offers a scouting checklist and IPM guidance by pest name. |
+| Weed detection | **Heuristic only**: an Excess-Green estimate of vegetation cover. It cannot tell weeds from crop. |
+| Market prices | Need `DATA_GOV_IN_API_KEY`. A trend needs at least 8 days of records for that commodity. |
+| Uploaded images | Stored on the backend's disk. On the free plan they are lost on every redeploy or restart. |
+| Notifications | The bell shows urgent items from the farm copilot. The `notifications` table is not used yet. |
+
+## 9. Verification checklist
 
 Once deployed, open `https://agrivision-ai.vercel.app` on any smartphone (Chrome / Safari / Firefox):
 
 - [ ] **Account Creation**: Register a new farmer account (`/register`). Token is stored in `localStorage`.
-- [ ] **Farm Setup**: Add your farm with geographical coordinates and soil data (`/my-farms`).
+- [ ] **Farm Setup**: Add your farm with state, district and coordinates (use the GPS button), then add a soil test and an active crop (`/my-farms`).
 - [ ] **Live Agrometeorology**: Check `/weather` — real-time Open-Meteo temperature and rain forecast should load for your GPS location.
 - [ ] **Camera Image Diagnostic**: Open `/universal-scan` or `/farmer-assistant`, take a photo with your mobile camera, and upload for leaf pathology diagnosis.
 - [ ] **AI Farmer Chatbot**: Tap the microphone button in `/farmer-assistant` to speak in Marathi, Hindi, or English.
 - [ ] **Crop & Yield Advisory**: Test `/crop-recommendation` and `/yield-prediction` to confirm communication between Vercel $\to$ Render Backend $\to$ Render ML Service.
+

@@ -26,8 +26,7 @@ export default function Reports() {
 
   // Outcome Tracking state
   const [outcomeForm, setOutcomeForm] = useState({
-    crop_cycle_id: farmContext?.activeCrop?.id || '',
-    actual_yield_kg_per_acre: 1200,
+    actual_yield_kg_per_acre: '',
     actual_harvest_date: new Date().toISOString().split('T')[0],
   });
 
@@ -40,7 +39,7 @@ export default function Reports() {
   const outcomeMutation = useMutation({
     mutationFn: (formData) => farmService.recordOutcome(selectedFarmId, formData),
     onSuccess: (res) => {
-      setOutcomeMsg('Ground-truth harvest outcome recorded successfully! Model error calculated and logged for evaluation.');
+      setOutcomeMsg(res?.yieldOutcome?.errorPercentage != null ? `Outcome recorded. The yield prediction for this crop was off by ${res.yieldOutcome.errorPercentage}%.` : 'Outcome recorded.');
       queryClient.invalidateQueries(['reports', selectedFarmId]);
       setErrorMsg('');
     },
@@ -221,7 +220,13 @@ export default function Reports() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              outcomeMutation.mutate(outcomeForm);
+              const activeCropId = farmContext?.activeCrop?.id;
+              if (!activeCropId) { setErrorMsg('Add an active crop to this farm (My Farms > Crops) before recording an outcome.'); return; }
+              outcomeMutation.mutate({
+                crop_cycle_id: activeCropId,
+                actual_harvest_date: outcomeForm.actual_harvest_date,
+                actual_yield_kg_per_acre: Number(outcomeForm.actual_yield_kg_per_acre),
+              });
             }}
             className="space-y-4 max-w-lg text-xs"
           >
@@ -230,7 +235,7 @@ export default function Reports() {
               <input
                 type="text"
                 disabled
-                value={`${farmContext?.activeCrop?.cropName || 'Tomato'} (${selectedFarm?.name || 'Active Farm'})`}
+                value={farmContext?.activeCrop ? `${farmContext.activeCrop.cropName} (${selectedFarm?.name || 'selected farm'})` : 'No active crop on this farm'}
                 className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-lg font-bold text-slate-600"
               />
             </div>
@@ -254,20 +259,22 @@ export default function Reports() {
                 <input
                   type="number"
                   required
+                  min="1"
+                  step="any"
                   value={outcomeForm.actual_yield_kg_per_acre}
-                  onChange={(e) => setOutcomeForm({ ...outcomeForm, actual_yield_kg_per_acre: Number(e.target.value) })}
+                  onChange={(e) => setOutcomeForm({ ...outcomeForm, actual_yield_kg_per_acre: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg font-bold text-slate-900 pr-24"
                 />
                 <span className="absolute right-3 top-2 text-[11px] text-slate-400 font-mono">
-                  ≈ {(outcomeForm.actual_yield_kg_per_acre / 100).toFixed(1)} qtl/ac
+                  {outcomeForm.actual_yield_kg_per_acre ? `≈ ${(Number(outcomeForm.actual_yield_kg_per_acre) / 100).toFixed(1)} qtl/ac` : 'kg/acre'}
                 </span>
               </div>
             </div>
 
             <button
               type="submit"
-              disabled={outcomeMutation.isPending}
-              className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold shadow-xs transition-colors"
+              disabled={outcomeMutation.isPending || !farmContext?.activeCrop}
+              className="w-full py-2.5 disabled:opacity-50 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold shadow-xs transition-colors"
             >
               {outcomeMutation.isPending ? 'Logging Ground Truth...' : 'Record Ground Truth & Audit Accuracy'}
             </button>

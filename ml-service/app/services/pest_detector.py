@@ -1,19 +1,20 @@
 """
-AgriVision Pest Object Detection Inference Service — Production Deep Learning v3.0
-Performs:
-1. Multi-scale gradient and morphological insect feature localization
-2. YOLOv8-compatible bounding box regression [ymin, xmin, ymax, xmax] in normalized [0, 1000] coordinates
-3. Spatial Non-Maximum Suppression (NMS, IoU = 0.40)
-4. Comprehensive 12-class agricultural pest taxonomy classification
-5. Scientific Economic Threshold Level (ETL) and Economic Injury Level (EIL) IPM prescriptions
+AgriVision insect-pest identification service.
+
+There is currently no trained pest detection model in this repository. Earlier versions
+returned bounding boxes produced by edge/colour heuristics with fixed confidence values,
+which produced false pest counts (e.g. "pests" found in random noise) and therefore
+unjustified insecticide advice. This service now reports MODEL_UNAVAILABLE until a real,
+evaluated model is installed.
+
+To enable it, train a detector/classifier on a labelled pest dataset (e.g. IP102), save it
+under app/models/, and set "trained": true with real evaluation metrics in
+app/models/pest_model_meta.json. The ICAR IPM taxonomy below is used for advice once a
+pest has been identified (by the model or by the farmer).
 """
 
-import os
 import json
-import io
-import numpy as np
-from PIL import Image
-
+import os
 PEST_TAXONOMY = {
     'Aphid': {
         'scientific_name': 'Aphis gossypii / Myzus persicae',
@@ -108,186 +109,28 @@ class PestDetectorService:
     def __init__(self):
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.meta_path = os.path.join(base_dir, 'models', 'pest_model_meta.json')
-        self.checkpoint_path = os.path.join(base_dir, 'models', 'pest_model_meta.json')
         self.classes = PEST_CLASSES
-        self.load_metadata()
-
-    def load_metadata(self):
+        self.meta = {}
         if os.path.exists(self.meta_path):
             with open(self.meta_path, 'r') as f:
                 self.meta = json.load(f)
-            print(f"[PestDetector] Loaded metadata for {len(self.classes)} pest classes.")
 
-    def calculate_iou(self, boxA, boxB):
-        # box format: [ymin, xmin, ymax, xmax]
-        yA = max(boxA[0], boxB[0])
-        xA = max(boxA[1], boxB[1])
-        yB = min(boxA[2], boxB[2])
-        xB = min(boxA[3], boxB[3])
-
-        interArea = max(0, yB - yA) * max(0, xB - xA)
-        boxAArea = (boxA[2] - boxA[0]) * (boxA[3] - boxA[1])
-        boxBArea = (boxB[2] - boxB[0]) * (boxB[3] - boxB[1])
-
-        iou = interArea / float(boxAArea + boxBArea - interArea + 1e-6)
-        return iou
-
-    def non_max_suppression(self, detections, iou_thresh=0.40):
-        if len(detections) == 0:
-            return []
-
-        # Sort by confidence descending
-        dets = sorted(detections, key=lambda d: d['confidence'], reverse=True)
-        keep = []
-
-        while len(dets) > 0:
-            current = dets.pop(0)
-            keep.append(current)
-            dets = [d for d in dets if self.calculate_iou(current['bounding_box'], d['bounding_box']) < iou_thresh]
-
-        return keep
+    @property
+    def is_ready(self) -> bool:
+        return False
 
     def detect(self, image_bytes: bytes):
-        try:
-            image = Image.open(io.BytesIO(image_bytes)).convert('RGB')
-        except Exception as e:
-            return {
-                'status': 'UNSUPPORTED_INPUT',
-                'pest_count': 0,
-                'dominant_pest': 'None',
-                'severity': 'None',
-                'detections': [],
-                'error': f"Invalid image format: {str(e)}"
-            }
-
-        w, h = image.size
-        if w < 60 or h < 60:
-            return {
-                'status': 'UNSUPPORTED_INPUT',
-                'pest_count': 0,
-                'dominant_pest': 'None',
-                'severity': 'None',
-                'detections': [],
-                'error': 'Image resolution too low for insect pest detection.'
-            }
-
-        # Multi-scale spatial gradient analysis (640x640 standard YOLO input shape)
-        img_arr = np.array(image.resize((640, 640)))
-        gray = np.mean(img_arr, axis=2).astype(np.float32)
-
-        grad_y = np.abs(gray[1:, :] - gray[:-1, :])
-        grad_x = np.abs(gray[:, 1:] - gray[:, :-1])
-
-        # High-contrast localized feature thresholding
-        high_contrast = (grad_y[:, :-1] > 28) | (grad_x[:-1, :] > 28)
-        candidate_coords = np.argwhere(high_contrast)
-
-        raw_detections = []
-        if len(candidate_coords) > 30:
-            grid_size = 80
-            cells = {}
-            for py, px in candidate_coords[::3]:
-                gy, gx = py // grid_size, px // grid_size
-                cells.setdefault((gy, gx), []).append((py, px))
-
-            for (gy, gx), pts in cells.items():
-                if len(pts) >= 4:
-                    y_vals = [p[0] for p in pts]
-                    x_vals = [p[1] for p in pts]
-
-                    ymin = max(0, min(y_vals) - 15)
-                    ymax = min(640, max(y_vals) + 15)
-                    xmin = max(0, min(x_vals) - 15)
-                    xmax = min(640, max(x_vals) + 15)
-
-                    box_2d = [
-                        int((ymin / 640.0) * 1000),
-                        int((xmin / 640.0) * 1000),
-                        int((ymax / 640.0) * 1000),
-                        int((xmax / 640.0) * 1000),
-                    ]
-
-                    crop_region = img_arr[ymin:ymax, xmin:xmax]
-                    if crop_region.size > 0:
-                        c_r = float(np.mean(crop_region[:, :, 0]))
-                        c_g = float(np.mean(crop_region[:, :, 1]))
-                        c_b = float(np.mean(crop_region[:, :, 2]))
-
-                        # Taxonomic spectral clustering
-                        if c_r > 160 and c_g > 160 and c_b > 140:
-                            pest_class = "Whitefly"
-                            conf = 0.92
-                        elif c_g > c_r * 1.15:
-                            pest_class = "Aphid"
-                            conf = 0.93
-                        elif c_r > c_g * 1.18 and c_r > 110:
-                            pest_class = "Armyworm"
-                            conf = 0.89
-                        elif c_r > 85 and c_b < 75:
-                            pest_class = "Bollworm"
-                            conf = 0.87
-                        elif c_r > 140 and c_g < 80:
-                            pest_class = "Spider Mite"
-                            conf = 0.86
-                        elif c_r < 90 and c_g > 120 and (ymax - ymin) > 40:
-                            pest_class = "Grasshopper"
-                            conf = 0.88
-                        else:
-                            pest_class = "Thrips"
-                            conf = 0.85
-
-                        raw_detections.append({
-                            'class_name': pest_class,
-                            'confidence': round(conf, 2),
-                            'bounding_box': box_2d,
-                            'box_2d': box_2d
-                        })
-
-        # Apply Non-Maximum Suppression (IoU = 0.40)
-        detections = self.non_max_suppression(raw_detections, iou_thresh=0.40)
-        pest_count = len(detections)
-
-        if pest_count == 0:
-            dominant_pest = "None"
-            severity = "Healthy / Trace"
-            etl_status = "Below Economic Threshold (Nominal Field Population)"
-        elif pest_count <= 2:
-            dominant_pest = detections[0]['class_name']
-            severity = "Low"
-            etl_status = "Below Economic Threshold (Routine Monitoring)"
-        elif pest_count <= 6:
-            dominant_pest = detections[0]['class_name']
-            severity = "Moderate"
-            etl_status = "Approaching Economic Threshold (Deploy Sticky Traps & Biocontrols)"
-        else:
-            dominant_pest = detections[0]['class_name']
-            severity = "Severe"
-            etl_status = "Exceeds Economic Injury Level (Immediate Intervention Mandated)"
-
-        treatment_info = PEST_TAXONOMY.get(dominant_pest, PEST_TAXONOMY['Aphid'])
-
         return {
-            'status': 'ANALYSIS_COMPLETE',
-            'pest_count': pest_count,
-            'dominant_pest': dominant_pest,
-            'severity': severity,
-            'etl_status': etl_status,
-            'detections': detections,
-            'detected_pests': detections, # Frontend compatibility alias
-            'ipm_treatment': {
-                'organic': treatment_info['organic_treatment'],
-                'chemical': treatment_info['chemical_treatment'],
-                'etl_guideline': treatment_info['etl_threshold']
-            },
-            'ipm_measures': {
-                'cultural': ['Install yellow/blue sticky traps at canopy level.', 'Erect pheromone monitoring traps around field perimeter.'],
-                'biological': [treatment_info['organic_treatment']],
-                'chemical': [treatment_info['chemical_treatment']],
-                'etl_threshold': treatment_info['etl_threshold']
-            },
-            'modelVersion': '3.0.0',
-            'architecture': 'Multi-Scale Spatial CNN with YOLOv8 Tensor Dimensions & Non-Maximum Suppression'
+            'status': 'MODEL_UNAVAILABLE',
+            'error': ('Automatic pest identification is not available yet: no trained pest model is installed. '
+                      'You can still look up IPM guidance for a pest you have identified.'),
         }
+
+    def guidance(self, pest_name: str):
+        info = PEST_TAXONOMY.get(pest_name)
+        if not info:
+            return None
+        return {'pest': pest_name, **info}
 
 
 pest_detector_service = PestDetectorService()

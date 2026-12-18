@@ -31,31 +31,32 @@ export default function WeatherCard({ weather, isLoading = false, className = ''
     return (
       <div className={`p-5 bg-white rounded-xl border border-slate-200 shadow-sm space-y-2 text-center py-8 ${className}`}>
         <CloudSun className="w-8 h-8 text-slate-300 mx-auto" />
-        <div className="text-xs font-semibold text-slate-700">Live Weather Data Unavailable</div>
+        <div className="text-xs font-semibold text-slate-700">Live weather unavailable</div>
         <p className="text-[11px] text-slate-400 max-w-xs mx-auto">
-          Local meteorological station telemetry is currently offline or location coordinates are pending.
+          {weather?.message || 'Add the farm location (latitude and longitude) to see the forecast.'}
         </p>
       </div>
     );
   }
 
-  const rainfall = current.rainfallMm ?? current.precipitationMm ?? 0;
-  const windSpeed = current.windSpeedKmh ?? current.windKmh ?? 0;
-  const isRainForecast = rainfall > 2.0;
+  const rainfall = current.rainfallMm;
+  const windSpeed = current.windSpeedKmh;
+  const plan = weather?.agronomicAdvisory?.irrigationPlan;
+  const isRainForecast = plan?.status === 'Hold Irrigation';
 
   return (
     <div className={`p-5 bg-white rounded-xl border border-slate-200/90 shadow-sm space-y-4 ${className}`}>
       <div className="flex items-start justify-between">
         <div>
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-            Agrometeorological Conditions
+            Current weather
           </span>
           <div className="flex items-baseline gap-2 mt-1">
             <span className="text-3xl font-extrabold text-slate-900 tracking-tight">
               {current.temperatureC}°C
             </span>
             <span className="text-xs font-medium text-slate-500 capitalize">
-              {current.condition || 'Clear Sky'}
+              {current.condition || ''}
             </span>
           </div>
         </div>
@@ -84,7 +85,7 @@ export default function WeatherCard({ weather, isLoading = false, className = ''
             <CloudRain className="w-3.5 h-3.5 text-sky-500" />
             <span>Rainfall</span>
           </div>
-          <div className="font-bold text-slate-800">{rainfall} mm</div>
+          <div className="font-bold text-slate-800">{rainfall ?? '—'} mm</div>
         </div>
 
         <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
@@ -92,7 +93,7 @@ export default function WeatherCard({ weather, isLoading = false, className = ''
             <Wind className="w-3.5 h-3.5 text-teal-500" />
             <span>Wind</span>
           </div>
-          <div className="font-bold text-slate-800">{windSpeed} km/h</div>
+          <div className="font-bold text-slate-800">{windSpeed ?? '—'} km/h</div>
         </div>
       </div>
 
@@ -107,12 +108,10 @@ export default function WeatherCard({ weather, isLoading = false, className = ''
         <span className="text-base">{isRainForecast ? '🌧️' : '💧'}</span>
         <div className="min-w-0 flex-1 leading-snug">
           <span className="font-semibold block">
-            {isRainForecast ? 'Rain Expected Soon' : 'Standard Irrigation Cycle'}
+            {plan?.status || 'Irrigation'}
           </span>
-          <span className="text-[11px] opacity-90 truncate block">
-            {isRainForecast
-              ? 'Hold irrigation top-up to prevent waterlogging & root asphyxiation.'
-              : 'Soil moisture adequate. Irrigate in early morning to minimize evaporation.'}
+          <span className="text-[11px] opacity-90 block">
+            {plan?.advice || 'No 7-day forecast available.'} Check soil moisture before irrigating.
           </span>
         </div>
       </div>

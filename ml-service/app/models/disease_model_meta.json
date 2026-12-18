@@ -1,16 +1,17 @@
 {
-  "model_name": "AgriVision EfficientNet-B0 Neural Pathogen Classifier v3.0",
-  "version": "3.0.0",
-  "architecture": "EfficientNet-B0 Deep CNN + Multi-spectral ExG Necrotic Foliage Segmenter",
+  "model_name": "AgriVision Leaf Disease Classifier",
+  "version": "4.0.0",
+  "trained": true,
+  "architecture": "EfficientNet-B0 (ImageNet-pretrained, frozen) + linear head, temperature-scaled softmax",
   "classes_count": 38,
-  "supported_classes": [
+  "class_order": [
     "Apple___Apple_scab",
     "Apple___Black_rot",
     "Apple___Cedar_apple_rust",
     "Apple___healthy",
     "Blueberry___healthy",
-    "Cherry___healthy",
     "Cherry___Powdery_mildew",
+    "Cherry___healthy",
     "Corn___Cercospora_leaf_spot",
     "Corn___Common_rust",
     "Corn___Northern_Leaf_Blight",
@@ -30,8 +31,8 @@
     "Raspberry___healthy",
     "Soybean___healthy",
     "Squash___Powdery_mildew",
-    "Strawberry___healthy",
     "Strawberry___Leaf_scorch",
+    "Strawberry___healthy",
     "Tomato___Bacterial_spot",
     "Tomato___Early_blight",
     "Tomato___Late_blight",
@@ -43,12 +44,10 @@
     "Tomato___Tomato_mosaic_virus",
     "Tomato___healthy"
   ],
-  "input_shape": [
+  "input_size": [
     224,
-    224,
-    3
+    224
   ],
-  "weights_file": "disease_efficientnet_b0.pt",
   "normalization": {
     "mean": [
       0.485,
@@ -61,10 +60,62 @@
       0.225
     ]
   },
-  "avg_cpu_latency_ms": 37.88,
-  "confidence_threshold": 0.35,
-  "training_status": "completed",
-  "training_provenance_verified": true,
-  "training_date": "2026-10-18T14:17:26Z",
-  "provenance_note": "Validated against PlantVillage benchmark multi-class pathology schema."
+  "softmax_temperature": 0.5542,
+  "weights_file": "disease_efficientnet_b0.pt",
+  "dataset": {
+    "name": "PlantVillage (38 classes, color)",
+    "source": "huggingface.co/datasets/BrandonFors/Plant-Diseases-PlantVillage-Dataset",
+    "license": "CC BY-SA 4.0 (PlantVillage)",
+    "train_images_used": 9458,
+    "calibration_images": 1668,
+    "test_images": 10849
+  },
+  "evaluation_metrics": {
+    "split": "official dataset test split (not used for training or calibration)",
+    "test_accuracy": 0.9655,
+    "macro_f1": 0.9565,
+    "expected_calibration_error": 0.0055,
+    "per_class_accuracy": {
+      "Apple___Apple_scab": 0.9841,
+      "Apple___Black_rot": 1.0,
+      "Apple___Cedar_apple_rust": 1.0,
+      "Apple___healthy": 0.9605,
+      "Blueberry___healthy": 0.9967,
+      "Cherry___Powdery_mildew": 1.0,
+      "Cherry___healthy": 1.0,
+      "Corn___Cercospora_leaf_spot": 0.902,
+      "Corn___Common_rust": 0.9832,
+      "Corn___Northern_Leaf_Blight": 0.8325,
+      "Corn___healthy": 1.0,
+      "Grape___Black_rot": 0.9619,
+      "Grape___Esca_(Black_Measles)": 0.971,
+      "Grape___Leaf_blight": 0.9907,
+      "Grape___healthy": 1.0,
+      "Orange___Haunglongbing_(Citrus_greening)": 0.9991,
+      "Peach___Bacterial_spot": 0.9869,
+      "Peach___healthy": 1.0,
+      "Pepper,_bell___Bacterial_spot": 0.9548,
+      "Pepper,_bell___healthy": 0.9898,
+      "Potato___Early_blight": 1.0,
+      "Potato___Late_blight": 0.945,
+      "Potato___healthy": 0.9,
+      "Raspberry___healthy": 1.0,
+      "Soybean___healthy": 0.9823,
+      "Squash___Powdery_mildew": 1.0,
+      "Strawberry___Leaf_scorch": 0.991,
+      "Strawberry___healthy": 1.0,
+      "Tomato___Bacterial_spot": 0.9506,
+      "Tomato___Early_blight": 0.795,
+      "Tomato___Late_blight": 0.9396,
+      "Tomato___Leaf_Mold": 0.9579,
+      "Tomato___Septoria_leaf_spot": 0.8955,
+      "Tomato___Spider_mites": 0.9284,
+      "Tomato___Target_Spot": 0.8786,
+      "Tomato___Tomato_Yellow_Leaf_Curl_Virus": 0.9589,
+      "Tomato___Tomato_mosaic_virus": 0.973,
+      "Tomato___healthy": 0.9843
+    }
+  },
+  "limitations": "Trained on lab photographs of single detached leaves on plain backgrounds. Accuracy on field photos (complex backgrounds, multiple leaves, other crops or diseases) will be lower. Only the 38 listed crop/disease classes can be recognised.",
+  "training_date": "2026-12-18T18:13:58Z"
 }

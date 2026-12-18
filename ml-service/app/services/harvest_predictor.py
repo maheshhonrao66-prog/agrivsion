@@ -41,8 +41,10 @@ class HarvestPredictorService:
         return True, "Valid", sow_dt
 
     def predict(self, crop_name: str, crop_variety: str, sowing_date: str,
-                current_temp_c: float = 26.0, seven_day_gdd_rate: float = 84.0) -> Dict[str, Any]:
-        
+                current_temp_c: float, seven_day_gdd_rate: float,
+                accumulated_gdd_to_date: float = None,
+                observed_daily_temps=None, forecast_daily_temps=None) -> Dict[str, Any]:
+
         # 1. Input Sanity Checks
         is_valid, err_msg, sow_dt = self.validate_inputs(sowing_date, current_temp_c)
         if not is_valid:
@@ -53,6 +55,7 @@ class HarvestPredictorService:
 
         crop_clean = crop_name.lower().strip()
         crops_dict = self.targets.get('crops', {})
+        crop_specific = crop_clean in crops_dict
         crop_config = crops_dict.get(crop_clean, self.targets.get('default_crop', {}))
 
         base_temp = crop_config.get('base_temp_c', 10.0)
@@ -79,6 +82,17 @@ class HarvestPredictorService:
         now_dt = datetime.now()
         days_elapsed = max(0, (now_dt - sow_dt).days)
 
+        def day_gdd(t):
+            # Double-bounded averaging method with the crop's own base and cutoff temperatures.
+            hi = min(cutoff_temp, max(base_temp, t['tmax']))
+            lo = min(cutoff_temp, max(base_temp, t['tmin']))
+            return max(0.0, (hi + lo) / 2.0 - base_temp)
+
+        if observed_daily_temps:
+            accumulated_gdd_to_date = sum(day_gdd(t) for t in observed_daily_temps)
+        if forecast_daily_temps:
+            seven_day_gdd_rate = sum(day_gdd(t) for t in forecast_daily_temps) / len(forecast_daily_temps) * 7.0
+
         # 2. Double-bounded GDD thermal accumulation:
         # Daily GDD = max(0, min(T_eff, T_cutoff) - T_base)
         t_effective = min(cutoff_temp, max(base_temp, current_temp_c))
@@ -88,7 +102,15 @@ class HarvestPredictorService:
         weather_daily_gdd = max(3.0, seven_day_gdd_rate / 7.0)
         daily_gdd_rate = round(float(0.40 * instant_daily_gdd + 0.60 * weather_daily_gdd), 2)
 
-        accumulated_gdd = round(days_elapsed * daily_gdd_rate, 1)
+        if accumulated_gdd_to_date is not None:
+            # Observed thermal time since sowing (from daily weather history).
+            accumulated_gdd = round(float(accumulated_gdd_to_date), 1)
+            gdd_method = 'observed daily max/min temperatures since sowing'
+            # Remaining days use the forecast rate only.
+            daily_gdd_rate = round(float(weather_daily_gdd), 2)
+        else:
+            accumulated_gdd = round(days_elapsed * daily_gdd_rate, 1)
+            gdd_method = 'approximated: days since sowing x current GDD rate (no weather history available)'
         remaining_gdd = max(0.0, target_gdd - accumulated_gdd)
         remaining_days = int(round(remaining_gdd / max(1.0, daily_gdd_rate)))
 
@@ -99,6 +121,10 @@ class HarvestPredictorService:
         # If daily GDD rate differs from historical average by >20%, widen window
         variance_factor = abs(instant_daily_gdd - weather_daily_gdd) / max(1.0, daily_gdd_rate)
         window_half_days = max(3, min(8, int(round(4 + variance_factor * 4))))
+        if accumulated_gdd_to_date is None:
+            window_half_days += 7  # much less certain without observed thermal history
+        if not crop_specific:
+            window_half_days += 5
 
         window_start = (estimated_harvest_dt - timedelta(days=window_half_days)).strftime('%Y-%m-%d')
         window_end = (estimated_harvest_dt + timedelta(days=window_half_days)).strftime('%Y-%m-%d')
@@ -157,7 +183,9 @@ class HarvestPredictorService:
             'thermal_trend_bias': thermal_bias,
             'prediction_uncertainty_days': window_half_days,
             'field_recommendations': field_notes,
-            'methodology': 'FAO Double-Bounded Growing Degree Day (GDD) Thermal Heat Unit Model v3.0'
+            'methodology': 'Growing Degree Day (GDD) thermal-time model',
+            'gdd_method': gdd_method,
+            'phenology_source': 'crop-specific GDD targets' if crop_specific else f"generic default targets ('{crop_name}' not in phenology table)"
         }
 
 harvest_predictor_service = HarvestPredictorService()

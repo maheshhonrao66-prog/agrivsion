@@ -42,7 +42,11 @@ ml-service/.env
 backend/uploads/*
 !backend/uploads/.gitkeep
 backend/data/local_store.json
+backend/data/pglite/
 !backend/data/.gitkeep
+
+# Raw training datasets (download with the training scripts; far too large for git)
+data/raw/
 
 # IDE & System Files
 .DS_Store
@@ -67,3 +71,4 @@ logs/
 *.pid
 *.seed
 *.pid.lock
+

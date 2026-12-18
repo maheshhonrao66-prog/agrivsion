@@ -58,6 +58,14 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
+function AdminRoute({ children }) {
+  const { user } = useAuth();
+  if (user?.role !== 'admin') {
+    return <Navigate to="/" replace />;
+  }
+  return children;
+}
+
 function PublicRoute({ children }) {
   const { isAuthenticated, isLoading } = useAuth();
 
@@ -184,8 +192,8 @@ export default function App() {
                   <Route path="calendar" element={<FarmingCalendar />} />
                   <Route path="reports" element={<Reports />} />
                   <Route path="settings" element={<Settings />} />
-                  <Route path="admin" element={<AdminDashboard />} />
-                  <Route path="admin/models" element={<AdminDashboard />} />
+                  <Route path="admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
+                  <Route path="admin/models" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
                 </Route>
 
                 {/* Catch-all fallback to dashboard */}

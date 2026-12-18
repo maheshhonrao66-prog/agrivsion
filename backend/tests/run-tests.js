@@ -1,498 +1,460 @@
 /**
- * AgriVision AI - Automated Integration & E2E Verification Suite
- * Tests Auth, Farm Context, ML Modules, Real Weather, Decision Engine, and Outcome Tracking.
+ * AgriVision end-to-end API suite.
+ * Requires the backend (default http://localhost:5000) and the ML service to be running.
+ * For the admin test, start the backend with ADMIN_EMAILS containing ADMIN_TEST_EMAIL.
+ *
+ *   BASE_URL=http://localhost:5000 ADMIN_TEST_EMAIL=admin_e2e@example.com node tests/run-tests.js
  */
-
 const axios = require('axios');
 const fs = require('fs');
 const path = require('path');
+const FormData = require('form-data');
 
-const BASE_URL = 'http://localhost:5000';
-let authToken = '';
-let testUserId = '';
-let testFarmId = '';
-let testCycleId = '';
+const BASE_URL = process.env.BASE_URL || 'http://localhost:5000';
+const ADMIN_EMAIL = process.env.ADMIN_TEST_EMAIL || 'admin_e2e@example.com';
+const api = axios.create({ baseURL: BASE_URL, validateStatus: () => true, timeout: 90000 });
 
-let totalTests = 0;
-let passedTests = 0;
-let failedTests = 0;
+let passed = 0;
+let failed = 0;
+const failures = [];
 
-async function runTest(name, fn) {
-  totalTests++;
-  process.stdout.write(`[TEST] ${name} ... `);
+async function test(name, fn) {
+  process.stdout.write(`- ${name} ... `);
   try {
     await fn();
-    passedTests++;
-    console.log('âœ… PASSED');
+    passed++;
+    console.log('PASS');
   } catch (err) {
-    failedTests++;
-    console.log('âŒ FAILED');
-    console.error(`       Error: ${err.response?.data?.error || err.response?.data?.message || err.message}`);
-    if (err.response?.data?.details) {
-      console.error('       Details:', JSON.stringify(err.response.data.details));
-    }
+    failed++;
+    failures.push(name);
+    console.log('FAIL');
+    console.log(`    ${err.message}`);
   }
 }
 
-function assert(condition, message) {
-  if (!condition) {
-    throw new Error(message || 'Assertion failed');
-  }
+function assert(cond, msg) {
+  if (!cond) throw new Error(msg || 'assertion failed');
 }
 
-async function runAllTests() {
-  console.log('====================================================');
-  console.log('ðŸ§ª Starting AgriVision AI End-to-End Test Suite');
-  console.log(`ðŸŒ Target: ${BASE_URL}`);
-  console.log('====================================================\n');
+function expectStatus(res, codes, label = '') {
+  const list = Array.isArray(codes) ? codes : [codes];
+  assert(list.includes(res.status), `${label} expected HTTP ${list.join('/')} got ${res.status}: ${JSON.stringify(res.data).slice(0, 300)}`);
+}
 
-  // 1. Health Checks
-  await runTest('GET /health returns 200 OK', async () => {
-    const res = await axios.get(`${BASE_URL}/health`);
-    assert(res.status === 200, 'Status code should be 200');
-    assert(res.data.status === 'healthy', 'Status should be healthy');
+const auth = (token) => ({ headers: { Authorization: `Bearer ${token}` } });
+const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+
+function imageForm(file, fields = {}) {
+  const form = new FormData();
+  form.append('image', fs.readFileSync(file), { filename: path.basename(file), contentType: 'image/jpeg' });
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  return form;
+}
+
+async function register(email, extra = {}) {
+  const res = await api.post('/api/auth/register', {
+    email, password: 'Str0ngPassword!', full_name: 'Test Farmer', preferred_language: 'en', ...extra,
+  });
+  return res;
+}
+
+async function main() {
+  console.log(`AgriVision E2E suite -> ${BASE_URL}\n`);
+  const stamp = Date.now();
+  const farmerEmail = `farmer_${stamp}@example.com`;
+  const otherEmail = `other_${stamp}@example.com`;
+  let token = '';
+  let otherToken = '';
+  let farmId = '';
+  let otherFarmId = '';
+  let cycleId = '';
+
+  // ---------------- health
+  await test('GET /health', async () => {
+    const r = await api.get('/health');
+    expectStatus(r, 200);
+    assert(r.data.status === 'healthy');
   });
 
-  await runTest('GET /api/health verifies component status', async () => {
-    const res = await axios.get(`${BASE_URL}/api/health`);
-    assert(res.status === 200, 'Status code should be 200');
-    assert(res.data.components.api === 'healthy', 'API should be healthy');
-    assert(res.data.evidenceIntegrity.includes('STRICT_EVIDENCE_FIRST'), 'Strict evidence-first active');
+  await test('GET /api/health reports database driver and ML status', async () => {
+    const r = await api.get('/api/health');
+    expectStatus(r, 200);
+    assert(/connected/.test(r.data.components.database), `db: ${r.data.components.database}`);
+    assert(['connected', 'degraded'].includes(r.data.components.mlService), `ml: ${r.data.components.mlService}`);
   });
 
-  // 2. Authentication Flow
-  const testEmail = `farmer_${Date.now()}@agrivision.io`;
-  const testPassword = 'SecureFarmPassword2026!';
-
-  await runTest('POST /api/auth/register creates new farmer account', async () => {
-    const res = await axios.post(`${BASE_URL}/api/auth/register`, {
-      email: testEmail,
-      password: testPassword,
-      full_name: 'Ramesh Patel',
-      phone: '+919876543210',
-      role: 'farmer',
-      preferred_language: 'en'
-    });
-    assert(res.status === 201, 'Status code should be 201');
-    assert(res.data.token, 'Should return JWT token');
-    assert(res.data.user.email === testEmail.toLowerCase(), 'Email matches');
-    authToken = res.data.token;
-    testUserId = res.data.user.id;
+  // ---------------- auth
+  await test('register ignores a client-supplied admin role', async () => {
+    const r = await register(farmerEmail, { role: 'admin' });
+    expectStatus(r, 201);
+    assert(r.data.user.role === 'farmer', `role was ${r.data.user.role}`);
+    token = r.data.token;
   });
 
-  await runTest('POST /api/auth/register rejects duplicate email', async () => {
-    try {
-      await axios.post(`${BASE_URL}/api/auth/register`, {
-        email: testEmail,
-        password: testPassword,
-        full_name: 'Duplicate Ramesh'
-      });
-      assert(false, 'Should have failed with 409');
-    } catch (err) {
-      assert(err.response?.status === 409, 'Expected 409 Conflict');
+  await test('register rejects short passwords', async () => {
+    const r = await api.post('/api/auth/register', { email: `x_${stamp}@example.com`, password: 'short', full_name: 'X Y' });
+    expectStatus(r, 400);
+  });
+
+  await test('register rejects duplicate email', async () => {
+    expectStatus(await register(farmerEmail), 409);
+  });
+
+  await test('login with wrong password is rejected', async () => {
+    expectStatus(await api.post('/api/auth/login', { email: farmerEmail, password: 'wrong-password' }), 401);
+  });
+
+  await test('login and /me', async () => {
+    const r = await api.post('/api/auth/login', { email: farmerEmail, password: 'Str0ngPassword!' });
+    expectStatus(r, 200);
+    token = r.data.token;
+    const me = await api.get('/api/auth/me', auth(token));
+    expectStatus(me, 200);
+    assert(me.data.user.email === farmerEmail);
+  });
+
+  await test('forged token is rejected', async () => {
+    expectStatus(await api.get('/api/auth/me', auth(`${token}x`)), 401);
+  });
+
+  // ---------------- admin
+  await test('admin overview is forbidden for farmers', async () => {
+    expectStatus(await api.get('/api/ai/admin/overview', auth(token)), 403);
+  });
+
+  await test('ADMIN_EMAILS account gets admin role and overview access', async () => {
+    let r = await register(ADMIN_EMAIL);
+    if (r.status === 409) r = await api.post('/api/auth/login', { email: ADMIN_EMAIL, password: 'Str0ngPassword!' });
+    assert([200, 201].includes(r.status), `admin login ${r.status}`);
+    assert(r.data.user.role === 'admin', `role ${r.data.user.role} (is ADMIN_EMAILS set on the server?)`);
+    const o = await api.get('/api/ai/admin/overview', auth(r.data.token));
+    expectStatus(o, 200);
+    assert(typeof o.data.stats.totalUsers === 'number');
+  });
+
+  // ---------------- farms
+  await test('farm creation requires coordinates (no invented location)', async () => {
+    const r = await api.post('/api/farms', {
+      name: 'No Coords', location_name: 'Somewhere', farm_size_acres: 2, soil_type: 'Black', irrigation_type: 'Drip', state: 'Maharashtra', district: 'Pune',
+    }, auth(token));
+    expectStatus(r, 400);
+  });
+
+  await test('create farm: no soil test or crop cycle is fabricated', async () => {
+    const r = await api.post('/api/farms', {
+      name: 'Green Acres', location_name: 'Baramati, Pune', latitude: 18.1519, longitude: 74.5772,
+      farm_size_acres: 4, soil_type: 'Black', irrigation_type: 'Drip', water_availability: 'Moderate',
+      state: 'Maharashtra', district: 'Pune',
+    }, auth(token));
+    expectStatus(r, 201);
+    farmId = r.data.farm.id;
+    const soil = await api.get(`/api/farms/${farmId}/soil`, auth(token));
+    const cycles = await api.get(`/api/farms/${farmId}/crop-cycles`, auth(token));
+    assert(soil.data.soilRecords.length === 0, 'soil records were auto-created');
+    assert(cycles.data.cropCycles.length === 0, 'crop cycles were auto-created');
+  });
+
+  // ---------------- ownership (IDOR)
+  await test('second user setup', async () => {
+    const r = await register(otherEmail);
+    expectStatus(r, 201);
+    otherToken = r.data.token;
+    const f = await api.post('/api/farms', {
+      name: 'Other Farm', location_name: 'Nashik', latitude: 19.99, longitude: 73.79, farm_size_acres: 2,
+      soil_type: 'Red', irrigation_type: 'Rainfed', state: 'Maharashtra', district: 'Nashik',
+    }, auth(otherToken));
+    expectStatus(f, 201);
+    otherFarmId = f.data.farm.id;
+  });
+
+  const idorRoutes = () => [
+    ['GET', `/api/farms/${farmId}`],
+    ['GET', `/api/farms/${farmId}/context`],
+    ['GET', `/api/ai/copilot/${farmId}`],
+    ['GET', `/api/ai/consultation/history/${farmId}`],
+    ['GET', `/api/ai/profit/history/${farmId}`],
+    ['GET', `/api/ai/weather/${farmId}`],
+  ];
+  await test('other users cannot read this farm (6 routes)', async () => {
+    for (const [, url] of idorRoutes()) {
+      const r = await api.get(url, auth(otherToken));
+      assert(r.status === 403, `${url} returned ${r.status}`);
     }
   });
 
-  await runTest('POST /api/auth/login succeeds with valid credentials', async () => {
-    const res = await axios.post(`${BASE_URL}/api/auth/login`, {
-      email: testEmail,
-      password: testPassword
-    });
-    assert(res.status === 200, 'Status code should be 200');
-    assert(res.data.token, 'Should return token');
-    authToken = res.data.token;
+  await test('farm weather requires login', async () => {
+    expectStatus(await api.get(`/api/ai/weather/${farmId}`), 401);
   });
 
-  await runTest('GET /api/auth/me returns authenticated farmer profile', async () => {
-    const res = await axios.get(`${BASE_URL}/api/auth/me`, {
-      headers: { Authorization: `Bearer ${authToken}` }
-    });
-    assert(res.status === 200, 'Status should be 200');
-    assert(res.data.user.id === testUserId, 'User ID matches');
+  await test('body farm_id of another user is rejected on AI routes', async () => {
+    const r = await api.post('/api/ai/crop-recommendation', { farm_id: farmId, rainfall: 100 }, auth(otherToken));
+    expectStatus(r, 403);
+    const p = await api.post('/api/ai/profit/calculate', { farm_id: farmId, estimated_yield_kg: 100, market_price_per_kg: 10 }, auth(otherToken));
+    expectStatus(p, 403);
   });
 
-  // 3. Farm Creation & Persistent Farm Context
-  await runTest('POST /api/farms creates farm with geographical coordinates', async () => {
-    const res = await axios.post(`${BASE_URL}/api/farms`, {
-      name: 'Green Acres Farm',
-      location_name: 'Baramati, Pune',
-      latitude: 18.1519,
-      longitude: 74.5772,
-      farm_size_acres: 5.5,
-      soil_type: 'Black',
-      irrigation_type: 'Drip',
-      water_availability: 'High',
-      state: 'Maharashtra',
-      district: 'Pune',
-      village: 'Baramati',
-      pin_code: '413102',
-      agro_climatic_zone: 'Western Plateau & Hills'
-    }, {
-      headers: { Authorization: `Bearer ${authToken}` }
-    });
-    assert(res.status === 201, 'Status should be 201');
-    assert(res.data.farm.id, 'Should have farm id');
-    testFarmId = res.data.farm.id;
+  // ---------------- crop recommendation
+  await test('crop recommendation without soil test -> 422 insufficient_data', async () => {
+    const r = await api.post('/api/ai/crop-recommendation', { farm_id: farmId, rainfall: 120 }, auth(token));
+    expectStatus(r, 422);
+    assert(r.data.status === 'insufficient_data');
+    assert(r.data.missing_fields.includes('nitrogen'));
   });
 
-  await runTest('POST /api/farms/:id/soil records scientific soil test values', async () => {
-    const res = await axios.post(`${BASE_URL}/api/farms/${testFarmId}/soil`, {
-      farm_id: testFarmId,
-      sample_date: '2026-09-15',
-      ph: 6.8,
-      nitrogen_n: 215.0,
-      phosphorus_p: 28.5,
-      potassium_k: 240.0,
-      organic_carbon: 0.65,
-      electrical_conductivity: 0.42,
-      moisture_content: 22.0,
-      lab_name: 'Agricultural University Soil Testing Lab'
-    }, {
-      headers: { Authorization: `Bearer ${authToken}` }
-    });
-    assert(res.status === 201, 'Status should be 201');
-    assert(res.data.soilRecord.nitrogen_n === 215.0, 'N record matches');
+  await test('add soil test', async () => {
+    const r = await api.post(`/api/farms/${farmId}/soil`, {
+      sample_date: daysAgo(30), ph: 6.8, nitrogen_n: 90, phosphorus_p: 42, potassium_k: 43, organic_carbon: 0.6,
+    }, auth(token));
+    expectStatus(r, 201);
   });
 
-  await runTest('POST /api/farms/:id/crop-cycles registers active crop cycle', async () => {
-    const res = await axios.post(`${BASE_URL}/api/farms/${testFarmId}/crop-cycles`, {
-      farm_id: testFarmId,
-      crop_name: 'Tomato',
-      crop_variety: 'Abhinav Hybrid',
-      sowing_date: '2026-08-20',
-      growth_stage: 'Vegetative',
-      target_yield: 120.0,
-      area_acres: 3.5,
-      status: 'active'
-    }, {
-      headers: { Authorization: `Bearer ${authToken}` }
-    });
-    assert(res.status === 201, 'Status should be 201');
-    testCycleId = res.data.cropCycle.id;
+  await test('crop recommendation with explicit inputs succeeds', async () => {
+    const r = await api.post('/api/ai/crop-recommendation', {
+      nitrogen: 90, phosphorus: 42, potassium: 43, temperature: 21, humidity: 82, ph: 6.5, rainfall: 203,
+    }, auth(token));
+    expectStatus(r, 200);
+    assert(r.data.top_crop, 'top crop');
+    assert(r.data.evidence.inputSources.rainfall === 'provided');
   });
 
-  await runTest('GET /api/farms/:id/context returns complete persistent Farm Context', async () => {
-    const res = await axios.get(`${BASE_URL}/api/farms/${testFarmId}/context`, {
-      headers: { Authorization: `Bearer ${authToken}` }
-    });
-    assert(res.status === 200, 'Status should be 200');
-    assert(res.data.farmContext.soil.ph === 6.8, 'Soil pH matches');
-    assert(res.data.farmContext.activeCrop.cropName === 'Tomato', 'Active crop matches');
-    assert(res.data.farmContext.contextCompleteness.isComplete === true, 'Farm context should be complete');
+  await test('crop recommendation uses soil test + live weather for farm, rainfall still required', async () => {
+    const r = await api.post('/api/ai/crop-recommendation', { farm_id: farmId }, auth(token));
+    expectStatus(r, 422);
+    assert(r.data.missing_fields.length === 1 && r.data.missing_fields[0] === 'rainfall', JSON.stringify(r.data.missing_fields));
+    const ok = await api.post('/api/ai/crop-recommendation', { farm_id: farmId, rainfall: 120 }, auth(token));
+    expectStatus(ok, [200, 422]);
+    if (ok.status === 200) assert(/soil test/.test(ok.data.evidence.inputSources.nitrogen));
   });
 
-  // 4. Weather service reports live data or explicit unavailability
-  await runTest('GET /api/ai/weather/:farmId does not substitute synthetic weather', async () => {
-    const res = await axios.get(`${BASE_URL}/api/ai/weather/${testFarmId}`, {
-      headers: { Authorization: `Bearer ${authToken}` }
-    });
-    assert(res.status === 200, 'Status should be 200');
-    if (res.data.weather.status === 'DATA_UNAVAILABLE') {
-      assert(res.data.weather.current === null, 'Unavailable weather has no fabricated current conditions');
-      assert(res.data.weather.dailyForecast.length === 0, 'Unavailable weather has no fabricated forecast');
+  await test('crop recommendation out of training range -> 422', async () => {
+    const r = await api.post('/api/ai/crop-recommendation', {
+      nitrogen: 90, phosphorus: 42, potassium: 43, temperature: 21, humidity: 82, ph: 6.5, rainfall: 2500,
+    }, auth(token));
+    expectStatus(r, 422);
+    assert(r.data.status === 'unsupported_input');
+  });
+
+  // ---------------- crop cycle + fertilizer
+  await test('add crop cycle (sown 70 days ago)', async () => {
+    const r = await api.post(`/api/farms/${farmId}/crop-cycles`, {
+      crop_name: 'Tomato', crop_variety: 'Hybrid', sowing_date: daysAgo(70), growth_stage: 'Flowering',
+      area_acres: 2, target_yield: 12000,
+    }, auth(token));
+    expectStatus(r, 201);
+    cycleId = r.data.cropCycle.id;
+  });
+
+  await test('another user cannot attach records to this crop cycle', async () => {
+    const r = await api.post(`/api/farms/${otherFarmId}/fertilizers`, {
+      crop_cycle_id: cycleId, application_date: daysAgo(1), fertilizer_type: 'Urea', quantity_kg: 10, method: 'broadcasting',
+    }, auth(otherToken));
+    expectStatus(r, 404);
+  });
+
+  await test('fertilizer advice from farm context (soil test + cycle target 120 q/acre)', async () => {
+    const r = await api.post('/api/ai/fertilizer-advisor', { farm_id: farmId }, auth(token));
+    expectStatus(r, 200);
+    assert(r.data.fertilizer_recommendation.urea_kg >= 0);
+    assert(r.data.target_yield_q_per_acre === 120, `target ${r.data.target_yield_q_per_acre}`);
+  });
+
+  await test('fertilizer advice without soil data -> 422', async () => {
+    const r = await api.post('/api/ai/fertilizer-advisor', { crop_name: 'Wheat', growth_stage: 'Sowing', farm_area_acres: 1, target_yield_q_per_acre: 20 }, auth(token));
+    expectStatus(r, 422);
+    assert(r.data.missing_fields.includes('soil_n'));
+  });
+
+  // ---------------- yield
+  await test('yield without recorded fertilizer -> 422 missing nutrients', async () => {
+    const r = await api.post('/api/ai/yield-prediction', { farm_id: farmId }, auth(token));
+    expectStatus(r, 422);
+    assert(r.data.missing_fields.includes('n_applied'), JSON.stringify(r.data));
+  });
+
+  await test('record fertilizer applications', async () => {
+    for (const [type, kg] of [['Urea', 120], ['DAP 18:46:0', 100], ['MOP', 60]]) {
+      const r = await api.post(`/api/farms/${farmId}/fertilizers`, {
+        crop_cycle_id: cycleId, application_date: daysAgo(40), fertilizer_type: type, quantity_kg: kg, method: 'broadcasting',
+      }, auth(token));
+      expectStatus(r, 201);
+    }
+  });
+
+  await test('yield prediction uses weather history + recorded fertilizer', async () => {
+    const r = await api.post('/api/ai/yield-prediction', { farm_id: farmId, crop_cycle_id: cycleId }, auth(token));
+    // 422 is legitimate when observed rainfall since sowing is outside the training range.
+    expectStatus(r, [200, 422]);
+    if (r.status === 200) {
+      assert(r.data.predicted_yield_kg_per_acre > 0);
+      assert(/computed from 3 recorded/.test(r.data.evidence.inputSources.nutrients));
     } else {
-      assert(res.data.weather.source === 'Open-Meteo High-Resolution Numerical Weather Prediction', 'Live provider source is identified');
-      assert(Number.isFinite(res.data.weather.current.temperatureC), 'Provider temperature is numeric');
+      assert(r.data.status === 'unsupported_input' || r.data.status === 'insufficient_data', r.data.status);
     }
   });
 
-  // 5. ML Predictions
-  await runTest('POST /api/ai/crop-recommendation runs with explicit soil and climate inputs', async () => {
-    const res = await axios.post(`${BASE_URL}/api/ai/crop-recommendation`, {
-      farm_id: testFarmId,
-      soil_nitrogen: 210,
-      soil_phosphorus: 25,
-      soil_potassium: 280,
-      soil_ph: 6.8,
-      rainfall_mm: 750,
-      temperature_c: 27.5,
-      humidity_pct: 65,
-    }, {
-      headers: { Authorization: `Bearer ${authToken}` }
-    });
-    assert(res.status === 200, 'Status should be 200');
-    assert(res.data.top_crop, 'Top recommended crop identified');
-    assert(res.data.evidence.module === 'crop_recommendation', 'Evidence attached');
-    assert(res.data.topCropConfidence > 0, 'Model confidence > 0');
+  await test('yield prediction with explicit in-range inputs succeeds', async () => {
+    const r = await api.post('/api/ai/yield-prediction', {
+      crop_name: 'tomato', area_acres: 2, rainfall_mm: 400, temp_c: 26, n_applied: 60, p_applied: 40, k_applied: 40,
+      soil_type: 'Black', irrigation_type: 'Drip',
+    }, auth(token));
+    expectStatus(r, 200);
+    assert(r.data.predicted_yield_kg_per_acre > 0);
   });
 
-  await runTest('POST /api/ai/crop-recommendation rejects missing climate inputs', async () => {
-    const res = await axios.post(`${BASE_URL}/api/ai/crop-recommendation`, {
-      soil_nitrogen: 210,
-      soil_phosphorus: 25,
-      soil_potassium: 280,
-      soil_ph: 6.8,
-    }, {
-      headers: { Authorization: `Bearer ${authToken}` },
-      validateStatus: () => true,
-    });
-    assert(res.status === 422, 'Missing required input should return 422');
-    assert(res.data.missing_fields.includes('temperature'), 'Missing temperature is identified');
+  // ---------------- harvest
+  await test('harvest prediction uses observed temperatures since sowing', async () => {
+    const r = await api.post('/api/ai/harvest-prediction', { farm_id: farmId, crop_cycle_id: cycleId }, auth(token));
+    expectStatus(r, 200);
+    assert(r.data.estimated_harvest_date, 'date');
+    assert(/observed/.test(r.data.gdd_method), `gdd_method: ${r.data.gdd_method}`);
   });
 
-  await runTest('POST /api/ai/fertilizer-advisor calculates from explicit soil and yield inputs', async () => {
-    const res = await axios.post(`${BASE_URL}/api/ai/fertilizer-advisor`, {
-      farm_id: testFarmId,
-      crop_name: 'Tomato',
-      growth_stage: 'Vegetative',
-      target_yield: 15000.0,
-      farm_area_acres: 3.5,
-      soil_n: 210,
-      soil_p: 25,
-      soil_k: 280,
-      soil_ph: 6.8,
-    }, {
-      headers: { Authorization: `Bearer ${authToken}` }
-    });
-    assert(res.status === 200, 'Status should be 200');
-    assert(res.data.fertilizer_recommendation.urea_kg > 0, 'Urea kg calculated');
-    assert(res.data.evidence.algorithm.includes('STCR'), 'STCR evidence attached');
+  await test('harvest prediction without farm or temperatures -> 422', async () => {
+    const r = await api.post('/api/ai/harvest-prediction', { crop_name: 'wheat', sowing_date: daysAgo(30) }, auth(token));
+    expectStatus(r, 422);
   });
 
-  await runTest('POST /api/ai/disease-scan processes uploaded image through CV vision classifier', async () => {
-    // Generate valid green canvas test image (128x128 PNG)
-    const FormData = require('form-data');
+  // ---------------- vision
+  const leaf = path.join(__dirname, 'test_leaf.jpg');
+  await test('disease scan returns a classification or an honest low-confidence state', async () => {
+    const form = imageForm(leaf, { farm_id: farmId });
+    const r = await api.post('/api/ai/disease-scan', form, { headers: { ...form.getHeaders(), ...auth(token).headers } });
+    expectStatus(r, [200, 422]);
+    if (r.status === 200) assert(r.data.detected_disease && r.data.confidence >= 0.55);
+    else assert(['low_confidence', 'unsupported_input'].includes(r.data.status), r.data.status);
+  });
+
+  await test('upload that is not an image is rejected by content', async () => {
     const form = new FormData();
-    
-    // Create a 128x128 test image buffer
-    const testImgPath = path.join(__dirname, 'test_foliage.jpg');
-    const buf = fs.existsSync(testImgPath) 
-      ? fs.readFileSync(testImgPath) 
-      : Buffer.from("ffd8ffe000104a46494600010101006000600000ffdb004300080606070605080707070909080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c20242e2720222c231c1c2837292c30313434341f27393d38323c2e333432ffc0000b080064006401012200ffda0008010100003f007f00ffd9", "hex");
-
-    form.append('image', buf, { filename: 'tomato_leaf.jpg', contentType: 'image/jpeg' });
-    form.append('farm_id', testFarmId);
-
-    const res = await axios.post(`${BASE_URL}/api/ai/disease-scan`, form, {
-      headers: {
-        Authorization: `Bearer ${authToken}`,
-        ...form.getHeaders()
-      },
-      validateStatus: () => true
-    });
-    assert(res.status === 200, 'Disease scan should return 200 OK');
-    assert(res.data.detected_disease || res.data.is_valid_leaf !== undefined, 'Detection response returned');
+    form.append('image', Buffer.from('<html><script>alert(1)</script></html>'), { filename: 'x.jpg', contentType: 'image/jpeg' });
+    const r = await api.post('/api/ai/disease-scan', form, { headers: { ...form.getHeaders(), ...auth(token).headers } });
+    expectStatus(r, 400);
   });
 
-  await runTest('POST /api/ai/pest-scan performs YOLO object detection with bounding boxes', async () => {
-    const FormData = require('form-data');
-    const form = new FormData();
-    const testImgPath = path.join(__dirname, 'test_foliage.jpg');
-    const buf = fs.existsSync(testImgPath) 
-      ? fs.readFileSync(testImgPath) 
-      : Buffer.from("ffd8ffe000104a46494600010101006000600000ffdb004300080606070605080707070909080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c20242e2720222c231c1c2837292c30313434341f27393d38323c2e333432ffc0000b080064006401012200ffda0008010100003f007f00ffd9", "hex");
-
-    form.append('image', buf, { filename: 'pest_sample.jpg', contentType: 'image/jpeg' });
-    form.append('farm_id', testFarmId);
-
-    const res = await axios.post(`${BASE_URL}/api/ai/pest-scan`, form, {
-      headers: {
-        Authorization: `Bearer ${authToken}`,
-        ...form.getHeaders()
-      },
-      validateStatus: () => true
-    });
-    assert(res.status === 200, 'Pest scan should return 200 OK');
-    assert(res.data.pest_count !== undefined, 'Pest count returned');
+  await test('pest scan reports model unavailable (503)', async () => {
+    const form = imageForm(leaf);
+    const r = await api.post('/api/ai/pest-scan', form, { headers: { ...form.getHeaders(), ...auth(token).headers } });
+    expectStatus(r, 503);
+    assert(r.data.status === 'service_unavailable');
   });
 
-  await runTest('POST /api/ai/weed-scan calculates Excess Green canopy coverage ratio', async () => {
-    const FormData = require('form-data');
-    const form = new FormData();
-    const testImgPath = path.join(__dirname, 'test_foliage.jpg');
-    const buf = fs.existsSync(testImgPath) 
-      ? fs.readFileSync(testImgPath) 
-      : Buffer.from("ffd8ffe000104a46494600010101006000600000ffdb004300080606070605080707070909080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c20242e2720222c231c1c2837292c30313434341f27393d38323c2e333432ffc0000b080064006401012200ffda0008010100003f007f00ffd9", "hex");
-
-    form.append('image', buf, { filename: 'weed_canopy.jpg', contentType: 'image/jpeg' });
-    form.append('farm_id', testFarmId);
-
-    const res = await axios.post(`${BASE_URL}/api/ai/weed-scan`, form, {
-      headers: {
-        Authorization: `Bearer ${authToken}`,
-        ...form.getHeaders()
-      }
-    });
-    assert(res.status === 200, 'Status should be 200');
-    assert(res.data.weed_coverage_pct !== undefined, 'Weed coverage pct returned');
-    assert(res.data.density_level !== undefined, 'Density level classified');
-    assert(res.data.evidence.module === 'weed_detection', 'Evidence attached');
+  await test('weed page returns vegetation cover estimate, no weed identification', async () => {
+    const form = imageForm(path.join(__dirname, 'test_foliage.jpg'), { farm_id: farmId });
+    const r = await api.post('/api/ai/weed-scan', form, { headers: { ...form.getHeaders(), ...auth(token).headers } });
+    expectStatus(r, 200);
+    assert(typeof r.data.vegetation_cover_pct === 'number');
+    assert(r.data.can_identify_weeds === false);
   });
 
-  await runTest('POST /api/ai/universal-scan executes multi-task pipeline with sub-analyses breakdown', async () => {
-    const FormData = require('form-data');
-    const form = new FormData();
-    const testImgPath = path.join(__dirname, 'test_foliage.jpg');
-    const buf = fs.existsSync(testImgPath) 
-      ? fs.readFileSync(testImgPath) 
-      : Buffer.from("ffd8ffe000104a46494600010101006000600000ffdb004300080606070605080707070909080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c20242e2720222c231c1c2837292c30313434341f27393d38323c2e333432ffc0000b080064006401012200ffda0008010100003f007f00ffd9", "hex");
-
-    form.append('image', buf, { filename: 'universal_specimen.jpg', contentType: 'image/jpeg' });
-    form.append('farm_id', testFarmId);
-
-    const res = await axios.post(`${BASE_URL}/api/ai/universal-scan`, form, {
-      headers: {
-        Authorization: `Bearer ${authToken}`,
-        ...form.getHeaders()
-      }
-    });
-    assert(res.status === 200, 'Status should be 200');
-    assert(res.data.scan, 'Scan result object present');
-    assert(res.data.scan.subAnalyses, 'Sub-analyses present');
-    assert(res.data.scan.subAnalyses.disease.timestamp, 'Disease sub-analysis timestamp present');
-    assert(res.data.scan.subAnalyses.pest.timestamp, 'Pest sub-analysis timestamp present');
-    assert(res.data.scan.subAnalyses.weed.timestamp, 'Weed sub-analysis timestamp present');
-    assert(res.data.scan.recommendedAction, 'Consolidated recommendations present');
+  await test('universal scan runs once and reports pest as unavailable', async () => {
+    const form = imageForm(leaf, { farm_id: farmId });
+    const r = await api.post('/api/ai/scan', form, { headers: { ...form.getHeaders(), ...auth(token).headers } });
+    expectStatus(r, [200, 422]);
+    assert(r.data.subAnalyses.pest.operationalState === 'MODEL_UNAVAILABLE');
   });
 
-  await runTest('POST /api/ai/disease-scan rejects missing image with 400 Bad Request', async () => {
-    try {
-      await axios.post(`${BASE_URL}/api/ai/disease-scan`, {}, {
-        headers: { Authorization: `Bearer ${authToken}` }
-      });
-      assert(false, 'Should have failed with 400');
-    } catch (err) {
-      assert(err.response?.status === 400, 'Expected 400 Bad Request');
+  // ---------------- market + profit
+  await test('market forecast never invents prices', async () => {
+    const r = await api.get('/api/ai/market/forecast/Tomato', auth(token));
+    expectStatus(r, 200);
+    if (!r.data.forecast.available) {
+      assert(['DATA_UNAVAILABLE', 'INSUFFICIENT_DATA'].includes(r.data.forecast.status), r.data.forecast.status);
+    } else {
+      assert(r.data.forecast.observed_days >= 8);
     }
   });
 
-  await runTest('POST /api/ai/yield-prediction uses explicit weather and applied nutrient inputs', async () => {
-    const res = await axios.post(`${BASE_URL}/api/ai/yield-prediction`, {
-      farm_id: testFarmId,
-      crop_cycle_id: testCycleId,
-      crop_name: 'Tomato',
-      area_acres: 2,
-      rainfall_mm: 680,
-      temp_c: 26.5,
-      n_applied: 60,
-      p_applied: 25,
-      k_applied: 30,
-      soil_type: 'Black',
-      irrigation_type: 'Drip',
-    }, {
-      headers: { Authorization: `Bearer ${authToken}` }
-    });
-    assert(res.status === 200, 'Status should be 200');
-    assert(res.data.predicted_yield_kg_per_acre > 0, 'Yield predicted');
-    assert(res.data.lower_bound < res.data.upper_bound, 'Confidence bounds valid');
-    assert(res.data.r2_score > 0.8, 'R2 score verified');
+  await test('profit calculation arithmetic', async () => {
+    const r = await api.post('/api/ai/profit/calculate', {
+      farm_id: farmId, crop_cycle_id: cycleId, seed_cost: 1000, labor_cost: 3000, estimated_yield_kg: 2000, market_price_per_kg: 12,
+    }, auth(token));
+    expectStatus(r, 200);
+    const p = r.data.profitAnalysis;
+    assert(p.total_cost === 4000 && p.projected_revenue === 24000 && p.projected_profit === 20000, JSON.stringify(p));
+    assert(p.costs_not_entered.includes('fertilizer_cost'));
+    const h = await api.get(`/api/ai/profit/history/${farmId}`, auth(token));
+    expectStatus(h, 200);
+    assert(h.data.analyses.length === 1 && h.data.analyses[0].crop_name === 'Tomato');
   });
 
-  await runTest('POST /api/ai/yield-prediction rejects missing measured features', async () => {
-    const res = await axios.post(`${BASE_URL}/api/ai/yield-prediction`, {
-      crop_name: 'Tomato',
-      area_acres: 2,
-    }, {
-      headers: { Authorization: `Bearer ${authToken}` },
-      validateStatus: () => true,
-    });
-    assert(res.status === 422, 'Missing yield features should return 422');
-    assert(res.data.missing_fields.includes('n_applied'), 'Missing fertilizer application is named');
+  // ---------------- tasks
+  await test('task generation is idempotent', async () => {
+    const a = await api.post(`/api/farms/${farmId}/tasks/generate`, {}, auth(token));
+    const b = await api.post(`/api/farms/${farmId}/tasks/generate`, {}, auth(token));
+    expectStatus(a, 201); expectStatus(b, 201);
+    const list = await api.get(`/api/farms/${farmId}/tasks`, auth(token));
+    assert(list.data.tasks.length === b.data.count, `tasks ${list.data.tasks.length} vs ${b.data.count}`);
   });
 
-  await runTest('POST /api/ai/harvest-prediction computes a window from explicit weather inputs', async () => {
-    const res = await axios.post(`${BASE_URL}/api/ai/harvest-prediction`, {
-      farm_id: testFarmId,
-      crop_cycle_id: testCycleId,
-      sowing_date: '2026-09-01',
-      crop_name: 'Tomato',
-      current_temp_c: 27,
-      seven_day_gdd_rate: 84,
-    }, {
-      headers: { Authorization: `Bearer ${authToken}` }
-    });
-    assert(res.status === 200, 'Status should be 200');
-    assert(res.data.estimated_harvest_date, 'Harvest date estimated');
-    assert(Number.isInteger(res.data.maturity_window.window_days), 'Maturity window is an integer day count');
-    assert(res.data.maturity_window.window_days >= 6 && res.data.maturity_window.window_days <= 16, 'Maturity window stays within configured bounds');
+  await test('task of one farm cannot be edited through another farm', async () => {
+    const list = await api.get(`/api/farms/${farmId}/tasks`, auth(token));
+    const taskId = list.data.tasks[0].id;
+    const r = await api.put(`/api/farms/${otherFarmId}/tasks/${taskId}`, { status: 'completed' }, auth(otherToken));
+    expectStatus(r, 404);
+    const ok = await api.patch(`/api/farms/${farmId}/tasks/${taskId}`, { status: 'completed' }, auth(token));
+    expectStatus(ok, 200);
+    assert(ok.data.task.status === 'completed');
   });
 
-  // 6. What Should I Do Today? Farm Copilot
-  await runTest('GET /api/ai/copilot/:farmId synthesizes ranked daily recommendations with evidence', async () => {
-    const res = await axios.get(`${BASE_URL}/api/ai/copilot/${testFarmId}`, {
-      headers: { Authorization: `Bearer ${authToken}` }
-    });
-    assert(res.status === 200, 'Status should be 200');
-    assert(res.data.copilot.recommendations.length > 0, 'Recommendations generated');
-    const firstRec = res.data.copilot.recommendations[0];
-    assert(['prediction', 'observation', 'calculated_action'].includes(firstRec.type), 'Recommendation type classified');
-    assert(firstRec.evidence.source, 'Evidence source attached');
+  // ---------------- copilot / consultation
+  await test('copilot returns sourced recommendations', async () => {
+    const r = await api.get(`/api/ai/copilot/${farmId}`, auth(token));
+    expectStatus(r, 200);
+    assert(r.data.copilot.recommendations.every((x) => x.evidence && x.evidence.source));
   });
 
-  // 7. Market Observations & Forecasting
-  await runTest('GET /api/ai/market/observations returns only persisted source-linked records', async () => {
-    const res = await axios.get(`${BASE_URL}/api/ai/market/observations?commodity=DragonFruit`, {
-      headers: { Authorization: `Bearer ${authToken}` }
-    });
-    assert(res.status === 200, 'Status should be 200');
-    assert(Array.isArray(res.data.observations), 'Observations are returned as an array');
-    assert(res.data.observations.length === 0, 'No synthetic observations are substituted for missing source data');
+  await test('chat: weather answer uses the farm location', async () => {
+    const r = await api.post('/api/ai/consultation', { farm_id: farmId, message: 'What is the weather today?' }, auth(token));
+    expectStatus(r, 200);
+    assert(/°C|unavailable/.test(r.data.consultation.content), r.data.consultation.content.slice(0, 200));
+    assert(!/Pune Agro|Regional Agro-Zone/.test(r.data.consultation.content));
   });
 
-  await runTest('GET /api/ai/market/forecast/DragonFruit reports unavailable without verified history', async () => {
-    const res = await axios.get(`${BASE_URL}/api/ai/market/forecast/DragonFruit`, {
-      headers: { Authorization: `Bearer ${authToken}` }
-    });
-    assert(res.status === 200, 'Status should be 200');
-    assert(res.data.forecast.available === false, 'Forecast is unavailable without validated input history');
-    assert(res.data.forecast.error, 'Unavailable reason is explicit');
+  await test('chat: fertilizer answer comes from the STCR engine', async () => {
+    const r = await api.post('/api/ai/consultation', { farm_id: farmId, message: 'How much fertilizer should I apply?' }, auth(token));
+    expectStatus(r, 200);
+    assert(/Urea \d/.test(r.data.consultation.content), r.data.consultation.content.slice(0, 300));
   });
 
-  // 8. Profit Analysis & Deterministic Math
-  await runTest('POST /api/ai/profit/calculate computes deterministic revenue, profit & ROI', async () => {
-    const res = await axios.post(`${BASE_URL}/api/ai/profit/calculate`, {
-      farm_id: testFarmId,
-      crop_cycle_id: testCycleId,
-      seed_cost: 4500,
-      fertilizer_cost: 6500,
-      pesticide_cost: 3000,
-      labor_cost: 8000,
-      irrigation_machinery_cost: 3500,
-      other_costs: 1500,
-      estimated_yield_kg: 8500,
-      market_price_per_kg: 18.0
-    }, {
-      headers: { Authorization: `Bearer ${authToken}` }
-    });
-    assert(res.status === 200, 'Status should be 200');
-    const p = res.data.profitAnalysis;
-    assert(p.total_cost === 27000, 'Total cost calculated exactly (27,000)');
-    assert(p.projected_revenue === 153000, 'Revenue calculated exactly (8500 * 18 = 153,000)');
-    assert(p.projected_profit === 126000, 'Net profit calculated exactly (153,000 - 27,000 = 126,000)');
-    assert(p.roi_percentage > 400, 'ROI percentage mathematically derived');
+  await test('chat: unknown pest does not default to aphid', async () => {
+    const r = await api.post('/api/ai/consultation', { farm_id: farmId, message: 'there are insects on my plants' }, auth(token));
+    expectStatus(r, 200);
+    assert(!/Aphid/.test(r.data.consultation.content), 'defaulted to aphid');
   });
 
-  // 9. Outcome Tracking (Actual yield + actual harvest date)
-  await runTest('POST /api/farms/:id/outcome records ground truth outcome and calculates error', async () => {
-    const res = await axios.post(`${BASE_URL}/api/farms/${testFarmId}/outcome`, {
-      crop_cycle_id: testCycleId,
-      actual_yield_kg_per_acre: 1150.0,
-      actual_harvest_date: '2026-11-20'
-    }, {
-      headers: { Authorization: `Bearer ${authToken}` }
-    });
-    assert(res.status === 200, 'Status should be 200');
-    assert(res.data.yieldOutcome.errorPercentage !== undefined, 'Error percentage calculated');
+  await test('chat history is chronological', async () => {
+    const r = await api.get(`/api/ai/consultation/history/${farmId}`, auth(token));
+    expectStatus(r, 200);
+    const t = r.data.messages.map((m) => new Date(m.created_at).getTime());
+    assert(t.length >= 6 && t.every((v, i) => i === 0 || v >= t[i - 1]));
   });
 
-  // 10. Reports Archive
-  await runTest('GET /api/farms/:id/reports returns complete audit trail of predictions', async () => {
-    const res = await axios.get(`${BASE_URL}/api/farms/${testFarmId}/reports`, {
-      headers: { Authorization: `Bearer ${authToken}` }
-    });
-    assert(res.status === 200, 'Status should be 200');
-    assert(res.data.predictionHistory.length > 0, 'Audit history populated');
+  // ---------------- outcomes / reports / models
+  await test('record outcome against the crop cycle', async () => {
+    const r = await api.post(`/api/farms/${farmId}/outcome`, { crop_cycle_id: cycleId, actual_harvest_date: daysAgo(0) }, auth(token));
+    expectStatus(r, 200);
   });
 
-  console.log('\n====================================================');
-  console.log(`ðŸ“Š Test Summary: ${passedTests}/${totalTests} Passed (${failedTests} Failed)`);
-  if (failedTests === 0) {
-    console.log('ðŸŽ‰ ALL INTEGRATION & END-TO-END TESTS PASSED SUCCESSFULLY!');
-  } else {
-    console.log('âš ï¸ Some tests failed. Please review the errors above.');
+  await test('reports list includes prediction history', async () => {
+    const r = await api.get(`/api/farms/${farmId}/reports`, auth(token));
+    expectStatus(r, 200);
+    assert(r.data.predictionHistory.length > 0);
+  });
+
+  await test('model registry includes live ML evaluation', async () => {
+    const r = await api.get('/api/ai/models', auth(token));
+    expectStatus(r, 200);
+    assert(r.data.liveEvaluation, 'liveEvaluation missing (ML offline?)');
+  });
+
+  console.log(`\n${passed} passed, ${failed} failed`);
+  if (failed) {
+    console.log(`Failed: ${failures.join('; ')}`);
+    process.exit(1);
   }
-  console.log('====================================================');
-  if (failedTests > 0) process.exitCode = 1;
 }
 
-runAllTests();
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

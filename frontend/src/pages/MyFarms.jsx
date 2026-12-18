@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { 
   Building2, MapPin, Plus, Check, Edit2, 
   Sprout, Droplets, FlaskConical, Calendar, 
@@ -47,53 +47,56 @@ export default function MyFarms() {
     preferred_language: user?.preferred_language || 'en',
   });
 
-  // New Farm Form State
-  const [farmForm, setFarmForm] = useState({
-    name: '',
-    location_name: '',
-    farm_size_acres: 5,
-    soil_type: 'Clay Loam',
-    irrigation_type: 'Drip Irrigation',
-    water_availability: 'High',
-    state: 'Maharashtra',
-    district: 'Pune',
-    latitude: 18.5204,
-    longitude: 73.8567,
-  });
+  const today = new Date().toISOString().split('T')[0];
+  const EMPTY_FARM = {
+    name: '', location_name: '', farm_size_acres: '', soil_type: '', irrigation_type: '',
+    water_availability: 'Moderate', state: '', district: '', village: '', latitude: '', longitude: '',
+  };
+
+  // New Farm Form State (nothing pre-filled: location must come from the farmer or GPS)
+  const [farmForm, setFarmForm] = useState(EMPTY_FARM);
 
   // Edit Farm Form State
-  const [editFarmForm, setEditFarmForm] = useState({
-    name: '',
-    location_name: '',
-    farm_size_acres: 5,
-    soil_type: 'Clay Loam',
-    irrigation_type: 'Drip Irrigation',
-    water_availability: 'High',
-  });
+  const [editFarmForm, setEditFarmForm] = useState(EMPTY_FARM);
 
-  // New Crop Cycle State
-  const [cropForm, setCropForm] = useState({
-    crop_name: 'Tomato',
-    crop_variety: 'Abhinav Hybrid',
-    season: 'Kharif',
-    sowing_date: new Date().toISOString().split('T')[0],
-    growth_stage: 'Vegetative',
-    area_acres: 3,
-    target_yield: 140,
-  });
+  // New Crop Cycle State (target yield entered in quintals/acre, stored in kg/acre)
+  const EMPTY_CROP = { crop_name: '', crop_variety: '', sowing_date: today, growth_stage: '', area_acres: '', target_yield_q: '' };
+  const [cropForm, setCropForm] = useState(EMPTY_CROP);
 
   // Soil Record State
-  const [soilForm, setSoilForm] = useState({
-    nitrogen_n: 215,
-    phosphorus_p: 28.5,
-    potassium_k: 240,
-    ph: 6.8,
-    organic_carbon: 0.65,
-    electrical_conductivity: 0.42,
-    moisture_content: 22,
-    lab_name: 'Agricultural University Soil Testing Lab',
-    sample_date: new Date().toISOString().split('T')[0],
-  });
+  const EMPTY_SOIL = {
+    nitrogen_n: '', phosphorus_p: '', potassium_k: '', ph: '', organic_carbon: '',
+    electrical_conductivity: '', lab_name: '', sample_date: today,
+  };
+  const [soilForm, setSoilForm] = useState(EMPTY_SOIL);
+
+  // Fertilizer application State
+  const [showFertModal, setShowFertModal] = useState(false);
+  const EMPTY_FERT = { fertilizer_type: '', quantity_kg: '', application_date: today, method: 'broadcasting' };
+  const [fertForm, setFertForm] = useState(EMPTY_FERT);
+
+  const [formError, setFormError] = useState('');
+  const [gpsBusy, setGpsBusy] = useState(false);
+
+  // Fills latitude/longitude from the device GPS into the given form setter.
+  const fillFromGps = (setter) => {
+    if (!navigator.geolocation) { setFormError('This browser cannot provide GPS location. Enter latitude and longitude manually.'); return; }
+    setGpsBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setter((prev) => ({ ...prev, latitude: pos.coords.latitude.toFixed(5), longitude: pos.coords.longitude.toFixed(5) }));
+        setGpsBusy(false);
+        setFormError('');
+      },
+      () => { setGpsBusy(false); setFormError('Could not read GPS location. Allow location access or enter coordinates manually.'); },
+      { timeout: 10000, enableHighAccuracy: true },
+    );
+  };
+
+  // Converts '' to undefined and numeric strings to numbers for the given keys.
+  const clean = (obj, numericKeys) => Object.fromEntries(Object.entries(obj)
+    .filter(([, v]) => v !== '' && v !== null && v !== undefined)
+    .map(([k, v]) => [k, numericKeys.includes(k) ? Number(v) : v]));
 
   const showNotification = (msg) => {
     setFeedbackMsg(msg);
@@ -109,8 +112,11 @@ export default function MyFarms() {
       if (res?.farm?.id) {
         selectFarm(res.farm.id);
       }
-      showNotification('New farm holding registered successfully.');
+      setFarmForm(EMPTY_FARM);
+      setActiveTab('soil');
+      showNotification('Farm saved. Next: add a soil test and your current crop.');
     },
+    onError: (err) => setFormError(err.message),
   });
 
   const updateFarmMutation = useMutation({
@@ -119,8 +125,9 @@ export default function MyFarms() {
       refetchFarms();
       refetchContext();
       setShowEditFarmModal(false);
-      showNotification('Farm holdings updated successfully.');
+      showNotification('Farm updated.');
     },
+    onError: (err) => setFormError(err.message),
   });
 
   const addCropMutation = useMutation({
@@ -128,8 +135,10 @@ export default function MyFarms() {
     onSuccess: () => {
       refetchContext();
       setShowAddCropModal(false);
-      showNotification('Active crop cycle recorded successfully.');
+      setCropForm(EMPTY_CROP);
+      showNotification('Crop saved.');
     },
+    onError: (err) => setFormError(err.message),
   });
 
   const addSoilMutation = useMutation({
@@ -137,8 +146,26 @@ export default function MyFarms() {
     onSuccess: () => {
       refetchContext();
       setShowAddSoilModal(false);
-      showNotification('Soil Health Card record updated successfully.');
+      showNotification('Soil test saved.');
     },
+    onError: (err) => setFormError(err.message),
+  });
+
+  const fertAppsQuery = useQuery({
+    queryKey: ['fertilizer-apps', selectedFarmId],
+    queryFn: () => farmService.getFertilizerApps(selectedFarmId),
+    enabled: Boolean(selectedFarmId),
+  });
+
+  const addFertMutation = useMutation({
+    mutationFn: (data) => farmService.addFertilizerApp(selectedFarmId, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['fertilizer-apps', selectedFarmId] });
+      setShowFertModal(false);
+      setFertForm(EMPTY_FERT);
+      showNotification('Fertilizer application recorded.');
+    },
+    onError: (err) => setFormError(err.message),
   });
 
   const updateProfileMutation = useMutation({
@@ -146,16 +173,25 @@ export default function MyFarms() {
     onSuccess: () => {
       refetchContext();
       setShowEditProfileModal(false);
-      showNotification('Farmer profile updated successfully.');
+      showNotification('Profile updated.');
     },
+    onError: (err) => setFormError(err.message),
   });
 
   const soil = farmContext?.soil;
   const activeCrop = farmContext?.activeCrop;
   const historicalCrops = farmContext?.historicalCrops || [];
-  const completeness = farmContext?.contextCompleteness?.scorePct ?? 100;
+  const completeness = farmContext?.contextCompleteness?.scorePct;
 
-  const currentArea = selectedFarm?.farm_size_acres || selectedFarm?.total_area_acres || 5;
+  const currentArea = selectedFarm?.farm_size_acres;
+  const fertApps = (fertAppsQuery.data?.fertilizerApplications || []).filter((a) => !activeCrop || a.crop_cycle_id === activeCrop.id);
+  const openModal = (setter) => { setFormError(''); setter(true); };
+
+  // Soil Health Card rating bands commonly used in India (kg/ha, available nutrients).
+  const rate = (v, low, high) => (v == null ? null : v < low ? 'Low' : v > high ? 'High' : 'Medium');
+  const badgeFor = (r) => (r === 'Low' ? 'warning' : r === 'High' ? 'healthy' : 'info');
+  const phLabel = (v) => (v == null ? null : v < 6.5 ? 'Acidic' : v > 7.5 ? 'Alkaline' : 'Neutral');
+  const ecLabel = (v) => (v == null ? null : v < 1 ? 'Normal' : v <= 2 ? 'Critical for sensitive crops' : 'Injurious to most crops');
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
@@ -188,7 +224,7 @@ export default function MyFarms() {
                   {user?.role || 'Farmer'}
                 </span>
                 <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
-                  Profile Completeness: {completeness}%
+                  Farm profile: {completeness != null ? `${completeness}%` : '—'}
                 </span>
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
@@ -204,7 +240,7 @@ export default function MyFarms() {
                 )}
                 <span className="flex items-center gap-1">
                   <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{farmContext?.locationName || selectedFarm?.location_name || 'Maharashtra Zone'}</span>
+                  <span>{farmContext?.locationName || selectedFarm?.location_name || 'No farm yet'}</span>
                 </span>
               </div>
             </div>
@@ -259,7 +295,7 @@ export default function MyFarms() {
 
           <button
             type="button"
-            onClick={() => setShowAddFarmModal(true)}
+            onClick={() => { setFarmForm(EMPTY_FARM); openModal(setShowAddFarmModal); }}
             className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors self-start sm:self-auto"
           >
             <Plus className="w-4 h-4" />
@@ -267,11 +303,18 @@ export default function MyFarms() {
           </button>
         </div>
 
+        {farms.length === 0 && !isLoadingFarms && (
+          <div className="mt-5 p-6 border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-xl text-center text-xs text-slate-500 space-y-1">
+            <div className="font-semibold text-slate-700 dark:text-slate-300">No farms yet</div>
+            <p>Register your farm with its GPS location. Weather, crop and fertilizer advice all use it.</p>
+          </div>
+        )}
+
         {/* Farm Cards Grid */}
         <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {farms.map((farm) => {
             const isSelected = farm.id === selectedFarmId;
-            const sizeAcres = farm.farm_size_acres || farm.total_area_acres || 5;
+            const sizeAcres = farm.farm_size_acres;
             return (
               <div
                 key={farm.id}
@@ -298,7 +341,7 @@ export default function MyFarms() {
 
                 <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400 font-mono">
                   <span>{sizeAcres} Acres</span>
-                  <span>{farm.soil_type || 'Clay Loam'}</span>
+                  <span>{farm.soil_type || '—'}</span>
                 </div>
               </div>
             );
@@ -336,21 +379,26 @@ export default function MyFarms() {
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">Active Farm Parameters</h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Sourced from verified farm context record: {selectedFarm?.name || 'Primary Farm'}
+                    {selectedFarm?.name || 'No farm selected'}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
                     setEditFarmForm({
+                      ...EMPTY_FARM,
                       name: selectedFarm?.name || '',
                       location_name: selectedFarm?.location_name || '',
-                      farm_size_acres: currentArea,
-                      soil_type: selectedFarm?.soil_type || 'Clay Loam',
-                      irrigation_type: selectedFarm?.irrigation_type || 'Drip Irrigation',
-                      water_availability: selectedFarm?.water_availability || 'High',
+                      farm_size_acres: currentArea ?? '',
+                      soil_type: selectedFarm?.soil_type || '',
+                      irrigation_type: selectedFarm?.irrigation_type || '',
+                      water_availability: selectedFarm?.water_availability || 'Moderate',
+                      state: farmContext?.location?.state || '',
+                      district: farmContext?.location?.district || '',
+                      latitude: selectedFarm?.latitude ?? '',
+                      longitude: selectedFarm?.longitude ?? '',
                     });
-                    setShowEditFarmModal(true);
+                    openModal(setShowEditFarmModal);
                   }}
                   className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5"
                 >
@@ -362,26 +410,26 @@ export default function MyFarms() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <MetricCard
                   title="Total Farm Area"
-                  value={currentArea}
+                  value={currentArea ?? '—'}
                   unit="Acres"
                   icon={Building2}
-                  subtitle="Contiguous agricultural holding"
+                  subtitle="Total holding"
                 />
                 <MetricCard
                   title="Dominant Soil Texture"
-                  value={selectedFarm?.soil_type || 'Clay Loam'}
+                  value={selectedFarm?.soil_type || '—'}
                   icon={Sprout}
-                  subtitle="Primary agronomic substrate"
+                  subtitle="As entered for this farm"
                 />
                 <MetricCard
                   title="Irrigation Infrastructure"
-                  value={selectedFarm?.irrigation_type || 'Drip Irrigation'}
+                  value={selectedFarm?.irrigation_type || '—'}
                   icon={Droplets}
-                  subtitle="Pressurized micro-irrigation"
+                  subtitle="Irrigation method"
                 />
                 <MetricCard
                   title="Water Availability"
-                  value={selectedFarm?.water_availability || 'High'}
+                  value={selectedFarm?.water_availability || '—'}
                   icon={Droplets}
                   subtitle="Source reliability"
                 />
@@ -392,14 +440,15 @@ export default function MyFarms() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                     <MapPin className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-                    <span>Geographic Boundary & Agro-Climatic Context</span>
+                    <span>Location</span>
                   </div>
                   <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                    Coordinates: {selectedFarm?.latitude || 18.52}°N, {selectedFarm?.longitude || 73.85}°E
+                    {selectedFarm?.latitude != null ? `${Number(selectedFarm.latitude).toFixed(5)}°, ${Number(selectedFarm.longitude).toFixed(5)}°` : 'Coordinates missing: edit the farm to add them'}
                   </div>
                 </div>
                 <p>
-                  <strong>Regional Zone:</strong> {farmContext?.location?.agroClimaticZone || 'Western Maharashtra Agro-Climatic Belt (Konkan & Western Ghats Foothills)'}. All soil stoichiometry (STCR), crop recommendations, weather forecasting, and phenological GDD simulations automatically source their parameters from this profile record.
+                  {[farmContext?.location?.village, farmContext?.location?.district, farmContext?.location?.state].filter(Boolean).join(', ') || 'District and state not recorded'}
+                  {farmContext?.location?.agroClimaticZone ? ` • ${farmContext.location.agroClimaticZone}` : ''}. Weather, harvest timing and the copilot use these coordinates.
                 </p>
               </div>
             </div>
@@ -410,122 +459,60 @@ export default function MyFarms() {
             <div className="space-y-6">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">Verified Soil Laboratory Test Data</h3>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">Soil Test</h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Government / ICAR Soil Health Card parameters linked to {selectedFarm?.name || 'this farm'}
+                    Latest laboratory soil test for {selectedFarm?.name || 'this farm'}. Fertilizer and crop advice use these values.
                   </p>
                 </div>
-
                 <button
                   type="button"
-                  onClick={() => {
-                    if (soil) {
-                      setSoilForm({
-                        nitrogen_n: soil.n ?? soil.nitrogen ?? 215,
-                        phosphorus_p: soil.p ?? soil.phosphorus ?? 28.5,
-                        potassium_k: soil.k ?? soil.potassium ?? 240,
-                        ph: soil.ph ?? soil.pH ?? 6.8,
-                        organic_carbon: soil.organicCarbon ?? soil.organic_carbon ?? 0.65,
-                        electrical_conductivity: soil.electricalConductivity ?? soil.electrical_conductivity ?? 0.42,
-                        moisture_content: soil.moistureContent ?? soil.moisture_content ?? 22,
-                        lab_name: soil.labName ?? soil.lab_name ?? 'Agricultural University Soil Testing Lab',
-                        sample_date: soil.sampleDate ?? soil.sample_date ?? new Date().toISOString().split('T')[0],
-                      });
-                    }
-                    setShowAddSoilModal(true);
-                  }}
-                  className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors flex items-center gap-1.5"
+                  disabled={!selectedFarmId}
+                  onClick={() => { setSoilForm(EMPTY_SOIL); openModal(setShowAddSoilModal); }}
+                  className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors flex items-center gap-1.5 disabled:opacity-50"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Update Soil Record</span>
+                  <span>Add Soil Test</span>
                 </button>
               </div>
 
               {soil ? (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {/* Nitrogen */}
-                    <div className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
-                      <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Available Nitrogen (N)</div>
-                      <div className="text-2xl font-black text-slate-900 dark:text-white">
-                        {soil.n ?? soil.nitrogen ?? 215} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">kg/ha</span>
+                    {[
+                      { label: 'Available Nitrogen (N)', v: soil.n, unit: 'kg/ha', r: rate(soil.n, 280, 560), note: 'Low <280, Medium 280–560, High >560' },
+                      { label: 'Available Phosphorus (P)', v: soil.p, unit: 'kg/ha', r: rate(soil.p, 10, 25), note: 'Low <10, Medium 10–25, High >25' },
+                      { label: 'Available Potassium (K)', v: soil.k, unit: 'kg/ha', r: rate(soil.k, 108, 280), note: 'Low <108, Medium 108–280, High >280' },
+                      { label: 'Soil pH', v: soil.ph, unit: '', r: phLabel(soil.ph), note: 'Neutral 6.5–7.5' },
+                      { label: 'Organic Carbon', v: soil.organicCarbon ?? soil.organic_carbon, unit: '%', r: rate(soil.organicCarbon ?? soil.organic_carbon, 0.5, 0.75), note: 'Low <0.5, Medium 0.5–0.75, High >0.75' },
+                      { label: 'Salinity (EC)', v: soil.electricalConductivity ?? soil.electrical_conductivity, unit: 'dS/m', r: ecLabel(soil.electricalConductivity ?? soil.electrical_conductivity), note: 'Normal <1 dS/m' },
+                    ].map((c) => (
+                      <div key={c.label} className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
+                        <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">{c.label}</div>
+                        <div className="text-2xl font-black text-slate-900 dark:text-white">
+                          {c.v ?? '—'} {c.v != null && <span className="text-xs font-normal text-slate-500 dark:text-slate-400">{c.unit}</span>}
+                        </div>
+                        {c.r ? <StatusBadge status={c.r === 'Low' || c.r === 'Acidic' || c.r === 'Alkaline' || c.r.startsWith('Critical') || c.r.startsWith('Injurious') ? 'warning' : badgeFor(c.r)} label={c.r} /> : <span className="text-[11px] text-slate-400">Not recorded</span>}
+                        <div className="text-[10px] text-slate-400">{c.note}</div>
                       </div>
-                      <StatusBadge 
-                        status={(soil.n ?? soil.nitrogen ?? 215) < 280 ? 'warning' : 'healthy'} 
-                        label={(soil.n ?? soil.nitrogen ?? 215) < 280 ? 'Low to Medium (<280 kg/ha optimal)' : 'Optimal Nitrogen (>280 kg/ha)'} 
-                      />
-                    </div>
-
-                    {/* Phosphorus */}
-                    <div className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
-                      <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Available Phosphorus (P)</div>
-                      <div className="text-2xl font-black text-slate-900 dark:text-white">
-                        {soil.p ?? soil.phosphorus ?? 28.5} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">kg/ha</span>
-                      </div>
-                      <StatusBadge 
-                        status={(soil.p ?? soil.phosphorus ?? 28.5) < 23 ? 'attention' : 'healthy'} 
-                        label={(soil.p ?? soil.phosphorus ?? 28.5) < 23 ? 'Low (<23 kg/ha optimal)' : 'Optimal Phosphorus (23-56 kg/ha)'} 
-                      />
-                    </div>
-
-                    {/* Potassium */}
-                    <div className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
-                      <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Available Potassium (K)</div>
-                      <div className="text-2xl font-black text-slate-900 dark:text-white">
-                        {soil.k ?? soil.potassium ?? 240} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">kg/ha</span>
-                      </div>
-                      <StatusBadge 
-                        status={(soil.k ?? soil.potassium ?? 240) > 133 ? 'healthy' : 'warning'} 
-                        label="Medium to High Fertility (133-335 kg/ha)" 
-                      />
-                    </div>
-
-                    {/* pH */}
-                    <div className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
-                      <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Soil Reaction (pH)</div>
-                      <div className="text-2xl font-black text-slate-900 dark:text-white">
-                        {soil.ph ?? soil.pH ?? 6.8}
-                      </div>
-                      <StatusBadge 
-                        status={(soil.ph ?? soil.pH ?? 6.8) >= 6.5 && (soil.ph ?? soil.pH ?? 6.8) <= 7.5 ? 'healthy' : 'warning'} 
-                        label="Neutral / Optimal (6.5 - 7.5)" 
-                      />
-                    </div>
-
-                    {/* Organic Carbon */}
-                    <div className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
-                      <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Organic Carbon (OC)</div>
-                      <div className="text-2xl font-black text-slate-900 dark:text-white">
-                        {soil.organicCarbon ?? soil.organic_carbon ?? 0.65}%
-                      </div>
-                      <StatusBadge status="warning" label="Medium (>0.75% optimal)" />
-                    </div>
-
-                    {/* Electrical Conductivity */}
-                    <div className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
-                      <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Salinity (EC)</div>
-                      <div className="text-2xl font-black text-slate-900 dark:text-white">
-                        {soil.electricalConductivity ?? soil.electrical_conductivity ?? 0.42} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">dS/m</span>
-                      </div>
-                      <StatusBadge status="healthy" label="Normal / Non-saline (<1.0 dS/m)" />
-                    </div>
+                    ))}
                   </div>
 
                   <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200/80 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
-                      <strong>Testing Facility:</strong> {soil.labName ?? soil.lab_name ?? 'Agricultural University Soil Testing Lab'}
+                      <strong>Laboratory:</strong> {soil.labName ?? soil.lab_name ?? 'not recorded'}
                     </div>
                     <div className="font-mono">
-                      Sample Date: {soil.sampleDate ?? soil.sample_date ?? '2026-09-15'}
+                      Sample date: {String(soil.sampleDate ?? soil.sample_date ?? '').slice(0, 10) || 'unknown'}
                     </div>
                   </div>
+                  <p className="text-[11px] text-slate-400">Rating bands are general Soil Health Card guidelines; your lab report may use different methods or units.</p>
                 </div>
               ) : (
                 <div className="p-8 text-center border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-xl space-y-2">
                   <FlaskConical className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
-                  <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">No Soil Test Record Found</div>
+                  <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">No soil test recorded</div>
                   <p className="text-[11px] text-slate-400 dark:text-slate-500 max-w-sm mx-auto">
-                    Record your NPK values to allow the Fertilizer Advisor and Crop Recommender to provide precision dosages.
+                    Enter N, P, K (kg/ha) and pH from your Soil Health Card or lab report. Without it, fertilizer doses cannot be calculated.
                   </p>
                 </div>
               )}
@@ -537,30 +524,18 @@ export default function MyFarms() {
             <div className="space-y-6">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">Active Crop Phenology</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Current growing season phenology and planting dates</p>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">Current Crop</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Crop, sowing date, area and target yield for this season</p>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => {
-                    if (activeCrop) {
-                      setCropForm({
-                        crop_name: activeCrop.cropName ?? activeCrop.crop_name ?? 'Tomato',
-                        crop_variety: activeCrop.cropVariety ?? activeCrop.crop_variety ?? activeCrop.variety ?? 'Abhinav Hybrid',
-                        season: 'Kharif',
-                        sowing_date: activeCrop.sowingDate ?? activeCrop.sowing_date ?? new Date().toISOString().split('T')[0],
-                        growth_stage: activeCrop.growthStage ?? activeCrop.growth_stage ?? 'Vegetative',
-                        area_acres: activeCrop.areaAcres ?? activeCrop.area_acres ?? 3,
-                        target_yield: activeCrop.targetYield ?? activeCrop.target_yield ?? 140,
-                      });
-                    }
-                    setShowAddCropModal(true);
-                  }}
+                  disabled={!selectedFarmId}
+                  onClick={() => { setCropForm(EMPTY_CROP); openModal(setShowAddCropModal); }}
                   className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors flex items-center gap-1.5"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Register Crop Cycle</span>
+                  <span>Add Crop</span>
                 </button>
               </div>
 
@@ -574,52 +549,81 @@ export default function MyFarms() {
                           {activeCrop.cropName ?? activeCrop.crop_name}
                         </h4>
                         <span className="text-xs font-mono text-slate-500 dark:text-slate-400 font-semibold">
-                          ({activeCrop.cropVariety ?? activeCrop.crop_variety ?? activeCrop.variety ?? 'Standard Hybrid'})
+                          {activeCrop.cropVariety ? `(${activeCrop.cropVariety})` : ''}
                         </span>
                       </div>
                       <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        Planted on {activeCrop.sowingDate ?? activeCrop.sowing_date ?? 'Recent'} • Days Since Sowing: {activeCrop.daysSinceSowing ?? activeCrop.days_since_sowing ?? 35} days
+                        Sown {String(activeCrop.sowingDate ?? '').slice(0, 10) || 'date not recorded'}{activeCrop.daysSinceSowing != null ? ` • ${activeCrop.daysSinceSowing} days ago` : ''}
                       </div>
                     </div>
 
-                    <StatusBadge status="healthy" label={activeCrop.growthStage ?? activeCrop.growth_stage ?? 'Vegetative'} />
+                    {activeCrop.growthStage && <StatusBadge status="info" label={activeCrop.growthStage} />}
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-xs">
                     <div className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-slate-100 dark:border-slate-800">
                       <div className="text-slate-400 dark:text-slate-500 text-[10px] uppercase font-bold">Allocated Field Area</div>
                       <div className="font-bold text-slate-900 dark:text-white mt-0.5">
-                        {activeCrop.areaAcres ?? activeCrop.area_acres ?? 3} Acres
+                        {activeCrop.areaAcres ?? '—'} Acres
                       </div>
                     </div>
 
                     <div className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-slate-100 dark:border-slate-800">
                       <div className="text-slate-400 dark:text-slate-500 text-[10px] uppercase font-bold">Target Yield</div>
                       <div className="font-bold text-slate-900 dark:text-white mt-0.5">
-                        {activeCrop.targetYield ?? activeCrop.target_yield ?? 140} quintals/acre
+                        {activeCrop.targetYield != null ? `${(Number(activeCrop.targetYield) / 100).toFixed(1)} q/acre` : 'not set'}
                       </div>
                     </div>
 
                     <div className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-slate-100 dark:border-slate-800">
                       <div className="text-slate-400 dark:text-slate-500 text-[10px] uppercase font-bold">Phenological Stage</div>
                       <div className="font-bold text-emerald-800 dark:text-emerald-300 mt-0.5">
-                        {activeCrop.growthStage ?? activeCrop.growth_stage ?? 'Vegetative'}
+                        {activeCrop.growthStage ?? '—'}
                       </div>
                     </div>
 
                     <div className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-slate-100 dark:border-slate-800">
-                      <div className="text-slate-400 dark:text-slate-500 text-[10px] uppercase font-bold">Crop Health Status</div>
-                      <div className="font-bold text-emerald-800 dark:text-emerald-300 mt-0.5">🟢 Verified Healthy</div>
+                      <div className="text-slate-400 dark:text-slate-500 text-[10px] uppercase font-bold">Fertilizer records</div>
+                      <div className="font-bold text-slate-900 dark:text-white mt-0.5">{fertApps.length} application(s)</div>
                     </div>
                   </div>
                 </div>
               ) : (
                 <div className="p-8 text-center border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-xl space-y-2">
                   <Sprout className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
-                  <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">No Active Crop Cycle Registered</div>
+                  <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">No current crop</div>
                   <p className="text-[11px] text-slate-400 dark:text-slate-500 max-w-sm mx-auto">
-                    Registering your active crop cycle enables disease scanning, harvest countdowns, and fertilizer schedules.
+                    Add the crop you are growing with its sowing date and area to get harvest timing, yield estimates and fertilizer plans.
                   </p>
+                </div>
+              )}
+
+              {activeCrop && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Fertilizer applied this season</h4>
+                    <button
+                      type="button"
+                      onClick={() => { setFertForm(EMPTY_FERT); openModal(setShowFertModal); }}
+                      className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1.5"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Record application
+                    </button>
+                  </div>
+                  {fertApps.length > 0 ? (
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-white dark:bg-slate-900 text-xs">
+                      {fertApps.map((a) => (
+                        <div key={a.id} className="p-3 flex items-center justify-between">
+                          <span className="font-semibold text-slate-900 dark:text-white">{a.fertilizer_type}</span>
+                          <span className="text-slate-500 dark:text-slate-400">{a.quantity_kg} kg • {String(a.application_date).slice(0, 10)} • {a.method}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">
+                      No applications recorded. Yield estimates use these records to work out N, P and K applied per acre.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -635,13 +639,13 @@ export default function MyFarms() {
                       <div key={hCrop.id} className="p-3.5 flex items-center justify-between text-xs">
                         <div>
                           <div className="font-bold text-slate-900 dark:text-white">
-                            {hCrop.crop_name} ({hCrop.crop_variety || 'Standard'})
+                            {hCrop.crop_name}{hCrop.crop_variety ? ` (${hCrop.crop_variety})` : ''}
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                             Planted: {hCrop.sowing_date} • Area: {hCrop.area_acres} Acres
                           </div>
                         </div>
-                        <StatusBadge status="neutral" label={hCrop.status || 'Harvested'} size="sm" />
+                        <StatusBadge status="neutral" label={hCrop.status || '—'} size="sm" />
                       </div>
                     ))}
                   </div>
@@ -672,10 +676,12 @@ export default function MyFarms() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                createFarmMutation.mutate(farmForm);
+                setFormError('');
+                createFarmMutation.mutate(clean(farmForm, ['farm_size_acres', 'latitude', 'longitude']));
               }}
-              className="space-y-3 text-xs"
+              className="space-y-3 text-xs max-h-[75vh] overflow-y-auto pr-1"
             >
+              {formError && <ErrorAlert message={formError} onRetry={() => setFormError('')} />}
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Farm Name</label>
                 <input
@@ -683,21 +689,49 @@ export default function MyFarms() {
                   required
                   value={farmForm.name}
                   onChange={(e) => setFarmForm({ ...farmForm, name: e.target.value })}
-                  placeholder="e.g. Baramati South Plot"
+                  placeholder="e.g. River-side plot"
                   className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">District / Location</label>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Village / Location name</label>
                 <input
                   type="text"
                   required
                   value={farmForm.location_name}
                   onChange={(e) => setFarmForm({ ...farmForm, location_name: e.target.value })}
-                  placeholder="e.g. Baramati, Pune, Maharashtra"
+                  placeholder="Village or nearest town"
                   className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                 />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">State</label>
+                  <input type="text" required value={farmForm.state} onChange={(e) => setFarmForm({ ...farmForm, state: e.target.value })} placeholder="e.g. Maharashtra" className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">District</label>
+                  <input type="text" required value={farmForm.district} onChange={(e) => setFarmForm({ ...farmForm, district: e.target.value })} className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs" />
+                </div>
+              </div>
+
+              <div className="p-3 rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/50 dark:bg-emerald-950/30 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-700 dark:text-slate-300 uppercase">Farm location (GPS)</span>
+                  <button type="button" onClick={() => fillFromGps(setFarmForm)} disabled={gpsBusy}
+                    className="px-2.5 py-1 bg-emerald-700 text-white rounded-md font-semibold flex items-center gap-1 disabled:opacity-50">
+                    <MapPin className="w-3.5 h-3.5" /> {gpsBusy ? 'Locating...' : 'Use my location'}
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <input type="number" step="any" min="-90" max="90" required placeholder="Latitude" value={farmForm.latitude}
+                    onChange={(e) => setFarmForm({ ...farmForm, latitude: e.target.value })} className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs" />
+                  <input type="number" step="any" min="-180" max="180" required placeholder="Longitude" value={farmForm.longitude}
+                    onChange={(e) => setFarmForm({ ...farmForm, longitude: e.target.value })} className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs" />
+                </div>
+                <p className="text-[10px] text-slate-500">Stand on the field and tap the button, or copy coordinates from a map app. Weather and harvest timing use this point.</p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -709,22 +743,24 @@ export default function MyFarms() {
                     min="0.1"
                     required
                     value={farmForm.farm_size_acres}
-                    onChange={(e) => setFarmForm({ ...farmForm, farm_size_acres: Number(e.target.value) })}
+                    onChange={(e) => setFarmForm({ ...farmForm, farm_size_acres: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                   />
                 </div>
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Soil Type</label>
                   <select
+                    required
                     value={farmForm.soil_type}
                     onChange={(e) => setFarmForm({ ...farmForm, soil_type: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                   >
-                    <option value="Clay Loam">Clay Loam</option>
-                    <option value="Black Cotton Soil">Black Cotton Soil</option>
-                    <option value="Sandy Loam">Sandy Loam</option>
-                    <option value="Alluvial Soil">Alluvial Soil</option>
-                    <option value="Red Laterite">Red Laterite</option>
+                    <option value="" disabled>Select</option>
+                    <option value="Black">Black (cotton) soil</option>
+                    <option value="Red">Red / laterite</option>
+                    <option value="Alluvial">Alluvial</option>
+                    <option value="Clay">Clay / clay loam</option>
+                    <option value="Sandy loam">Sandy loam</option>
                   </select>
                 </div>
               </div>
@@ -733,13 +769,16 @@ export default function MyFarms() {
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Irrigation Type</label>
                   <select
+                    required
                     value={farmForm.irrigation_type}
                     onChange={(e) => setFarmForm({ ...farmForm, irrigation_type: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                   >
-                    <option value="Drip Irrigation">Drip Irrigation</option>
+                    <option value="" disabled>Select</option>
+                    <option value="Drip">Drip</option>
                     <option value="Sprinkler">Sprinkler</option>
-                    <option value="Flood / Furrow">Flood / Furrow</option>
+                    <option value="Canal / Flood">Canal / flood / furrow</option>
+                    <option value="Tube Well">Tube well</option>
                     <option value="Rainfed">Rainfed</option>
                   </select>
                 </div>
@@ -790,10 +829,12 @@ export default function MyFarms() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                updateFarmMutation.mutate(editFarmForm);
+                setFormError('');
+                updateFarmMutation.mutate(clean(editFarmForm, ['farm_size_acres', 'latitude', 'longitude']));
               }}
-              className="space-y-3 text-xs"
+              className="space-y-3 text-xs max-h-[75vh] overflow-y-auto pr-1"
             >
+              {formError && <ErrorAlert message={formError} onRetry={() => setFormError('')} />}
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Farm Name</label>
                 <input
@@ -818,6 +859,34 @@ export default function MyFarms() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">State</label>
+                  <input type="text" required value={editFarmForm.state} onChange={(e) => setEditFarmForm({ ...editFarmForm, state: e.target.value })} placeholder="e.g. Maharashtra" className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">District</label>
+                  <input type="text" required value={editFarmForm.district} onChange={(e) => setEditFarmForm({ ...editFarmForm, district: e.target.value })} className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs" />
+                </div>
+              </div>
+
+              <div className="p-3 rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/50 dark:bg-emerald-950/30 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-700 dark:text-slate-300 uppercase">Farm location (GPS)</span>
+                  <button type="button" onClick={() => fillFromGps(setEditFarmForm)} disabled={gpsBusy}
+                    className="px-2.5 py-1 bg-emerald-700 text-white rounded-md font-semibold flex items-center gap-1 disabled:opacity-50">
+                    <MapPin className="w-3.5 h-3.5" /> {gpsBusy ? 'Locating...' : 'Use my location'}
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <input type="number" step="any" min="-90" max="90" required placeholder="Latitude" value={editFarmForm.latitude}
+                    onChange={(e) => setEditFarmForm({ ...editFarmForm, latitude: e.target.value })} className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs" />
+                  <input type="number" step="any" min="-180" max="180" required placeholder="Longitude" value={editFarmForm.longitude}
+                    onChange={(e) => setEditFarmForm({ ...editFarmForm, longitude: e.target.value })} className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs" />
+                </div>
+                <p className="text-[10px] text-slate-500">Stand on the field and tap the button, or copy coordinates from a map app. Weather and harvest timing use this point.</p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Farm Size (Acres)</label>
                   <input
                     type="number"
@@ -825,7 +894,7 @@ export default function MyFarms() {
                     min="0.1"
                     required
                     value={editFarmForm.farm_size_acres}
-                    onChange={(e) => setEditFarmForm({ ...editFarmForm, farm_size_acres: Number(e.target.value) })}
+                    onChange={(e) => setEditFarmForm({ ...editFarmForm, farm_size_acres: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                   />
                 </div>
@@ -836,11 +905,12 @@ export default function MyFarms() {
                     onChange={(e) => setEditFarmForm({ ...editFarmForm, soil_type: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                   >
-                    <option value="Clay Loam">Clay Loam</option>
-                    <option value="Black Cotton Soil">Black Cotton Soil</option>
-                    <option value="Sandy Loam">Sandy Loam</option>
-                    <option value="Alluvial Soil">Alluvial Soil</option>
-                    <option value="Red Laterite">Red Laterite</option>
+                    <option value="" disabled>Select</option>
+                    <option value="Black">Black (cotton) soil</option>
+                    <option value="Red">Red / laterite</option>
+                    <option value="Alluvial">Alluvial</option>
+                    <option value="Clay">Clay / clay loam</option>
+                    <option value="Sandy loam">Sandy loam</option>
                   </select>
                 </div>
               </div>
@@ -853,9 +923,11 @@ export default function MyFarms() {
                     onChange={(e) => setEditFarmForm({ ...editFarmForm, irrigation_type: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                   >
-                    <option value="Drip Irrigation">Drip Irrigation</option>
+                    <option value="" disabled>Select</option>
+                    <option value="Drip">Drip</option>
                     <option value="Sprinkler">Sprinkler</option>
-                    <option value="Flood / Furrow">Flood / Furrow</option>
+                    <option value="Canal / Flood">Canal / flood / furrow</option>
+                    <option value="Tube Well">Tube well</option>
                     <option value="Rainfed">Rainfed</option>
                   </select>
                 </div>
@@ -906,10 +978,12 @@ export default function MyFarms() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                setFormError('');
                 updateProfileMutation.mutate(profileForm);
               }}
               className="space-y-3 text-xs"
             >
+              {formError && <ErrorAlert message={formError} onRetry={() => setFormError('')} />}
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Full Name</label>
                 <input
@@ -964,7 +1038,7 @@ export default function MyFarms() {
           <div className="bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                Log Soil Health Card Test
+                Add Soil Test
               </h3>
               <button
                 type="button"
@@ -978,10 +1052,13 @@ export default function MyFarms() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                addSoilMutation.mutate(soilForm);
+                setFormError('');
+                addSoilMutation.mutate(clean(soilForm, ['nitrogen_n', 'phosphorus_p', 'potassium_k', 'ph', 'organic_carbon', 'electrical_conductivity']));
               }}
               className="space-y-3 text-xs"
             >
+              {formError && <ErrorAlert message={formError} onRetry={() => setFormError('')} />}
+              <p className="text-[11px] text-slate-500">Copy the values from your Soil Health Card or lab report. N, P, K are available nutrients in kg/ha.</p>
               <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">N (kg/ha)</label>
@@ -990,7 +1067,7 @@ export default function MyFarms() {
                     step="0.5"
                     required
                     value={soilForm.nitrogen_n}
-                    onChange={(e) => setSoilForm({ ...soilForm, nitrogen_n: Number(e.target.value) })}
+                    onChange={(e) => setSoilForm({ ...soilForm, nitrogen_n: e.target.value })}
                     className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                   />
                 </div>
@@ -1001,7 +1078,7 @@ export default function MyFarms() {
                     step="0.5"
                     required
                     value={soilForm.phosphorus_p}
-                    onChange={(e) => setSoilForm({ ...soilForm, phosphorus_p: Number(e.target.value) })}
+                    onChange={(e) => setSoilForm({ ...soilForm, phosphorus_p: e.target.value })}
                     className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                   />
                 </div>
@@ -1012,7 +1089,7 @@ export default function MyFarms() {
                     step="0.5"
                     required
                     value={soilForm.potassium_k}
-                    onChange={(e) => setSoilForm({ ...soilForm, potassium_k: Number(e.target.value) })}
+                    onChange={(e) => setSoilForm({ ...soilForm, potassium_k: e.target.value })}
                     className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                   />
                 </div>
@@ -1028,7 +1105,7 @@ export default function MyFarms() {
                     max="11"
                     required
                     value={soilForm.ph}
-                    onChange={(e) => setSoilForm({ ...soilForm, ph: Number(e.target.value) })}
+                    onChange={(e) => setSoilForm({ ...soilForm, ph: e.target.value })}
                     className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                   />
                 </div>
@@ -1038,9 +1115,9 @@ export default function MyFarms() {
                     type="number"
                     step="0.05"
                     min="0"
-                    required
+                    placeholder="optional"
                     value={soilForm.organic_carbon}
-                    onChange={(e) => setSoilForm({ ...soilForm, organic_carbon: Number(e.target.value) })}
+                    onChange={(e) => setSoilForm({ ...soilForm, organic_carbon: e.target.value })}
                     className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                   />
                 </div>
@@ -1053,9 +1130,9 @@ export default function MyFarms() {
                     type="number"
                     step="0.01"
                     min="0"
-                    required
+                    placeholder="optional"
                     value={soilForm.electrical_conductivity}
-                    onChange={(e) => setSoilForm({ ...soilForm, electrical_conductivity: Number(e.target.value) })}
+                    onChange={(e) => setSoilForm({ ...soilForm, electrical_conductivity: e.target.value })}
                     className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                   />
                 </div>
@@ -1064,6 +1141,7 @@ export default function MyFarms() {
                   <input
                     type="date"
                     required
+                    max={today}
                     value={soilForm.sample_date}
                     onChange={(e) => setSoilForm({ ...soilForm, sample_date: e.target.value })}
                     className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
@@ -1077,7 +1155,7 @@ export default function MyFarms() {
                   type="text"
                   value={soilForm.lab_name}
                   onChange={(e) => setSoilForm({ ...soilForm, lab_name: e.target.value })}
-                  placeholder="e.g. Regional Agricultural University Soil Testing Lab"
+                  placeholder="optional"
                   className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                 />
               </div>
@@ -1087,7 +1165,7 @@ export default function MyFarms() {
                 disabled={addSoilMutation.isPending}
                 className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white rounded-lg font-bold shadow-xs transition-colors mt-2"
               >
-                {addSoilMutation.isPending ? 'Saving Soil Card...' : 'Save Soil Card'}
+                {addSoilMutation.isPending ? 'Saving...' : 'Save Soil Test'}
               </button>
             </form>
           </div>
@@ -1100,7 +1178,7 @@ export default function MyFarms() {
           <div className="bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                Register Active Crop Cycle
+                Add Current Crop
               </h3>
               <button
                 type="button"
@@ -1114,19 +1192,32 @@ export default function MyFarms() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                addCropMutation.mutate(cropForm);
+                setFormError('');
+                const { target_yield_q, ...rest } = cropForm;
+                addCropMutation.mutate({
+                  ...clean(rest, ['area_acres']),
+                  ...(target_yield_q !== '' ? { target_yield: Number(target_yield_q) * 100 } : {}),
+                  status: 'active',
+                });
               }}
               className="space-y-3 text-xs"
             >
+              {formError && <ErrorAlert message={formError} onRetry={() => setFormError('')} />}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Crop Name</label>
                   <select
+                    required
                     value={cropForm.crop_name}
                     onChange={(e) => setCropForm({ ...cropForm, crop_name: e.target.value })}
                     className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                   >
+                    <option value="" disabled>Select</option>
                     <option value="Tomato">Tomato</option>
+                    <option value="Onion">Onion</option>
+                    <option value="Potato">Potato</option>
+                    <option value="Groundnut">Groundnut</option>
+                    <option value="Pigeonpeas">Pigeon pea (Tur)</option>
                     <option value="Rice">Rice (Paddy)</option>
                     <option value="Wheat">Wheat</option>
                     <option value="Cotton">Cotton</option>
@@ -1144,7 +1235,7 @@ export default function MyFarms() {
                     type="text"
                     value={cropForm.crop_variety}
                     onChange={(e) => setCropForm({ ...cropForm, crop_variety: e.target.value })}
-                    placeholder="e.g. Abhinav Hybrid"
+                    placeholder="optional"
                     className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                   />
                 </div>
@@ -1154,10 +1245,12 @@ export default function MyFarms() {
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Growth Stage</label>
                   <select
+                    required
                     value={cropForm.growth_stage}
                     onChange={(e) => setCropForm({ ...cropForm, growth_stage: e.target.value })}
                     className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                   >
+                    <option value="" disabled>Select</option>
                     <option value="Sowing">Sowing / Germination</option>
                     <option value="Vegetative">Vegetative</option>
                     <option value="Flowering">Flowering</option>
@@ -1170,6 +1263,7 @@ export default function MyFarms() {
                   <input
                     type="date"
                     required
+                    max={today}
                     value={cropForm.sowing_date}
                     onChange={(e) => setCropForm({ ...cropForm, sowing_date: e.target.value })}
                     className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
@@ -1186,19 +1280,19 @@ export default function MyFarms() {
                     min="0.1"
                     required
                     value={cropForm.area_acres}
-                    onChange={(e) => setCropForm({ ...cropForm, area_acres: Number(e.target.value) })}
+                    onChange={(e) => setCropForm({ ...cropForm, area_acres: e.target.value })}
                     className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Target Yield (Quintals/Acre)</label>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Target Yield (quintals/acre)</label>
                   <input
                     type="number"
-                    step="1"
-                    min="1"
-                    required
-                    value={cropForm.target_yield}
-                    onChange={(e) => setCropForm({ ...cropForm, target_yield: Number(e.target.value) })}
+                    step="0.1"
+                    min="0.1"
+                    placeholder="optional, needed for fertilizer plan"
+                    value={cropForm.target_yield_q}
+                    onChange={(e) => setCropForm({ ...cropForm, target_yield_q: e.target.value })}
                     className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs"
                   />
                 </div>
@@ -1209,7 +1303,65 @@ export default function MyFarms() {
                 disabled={addCropMutation.isPending}
                 className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white rounded-lg font-bold shadow-xs transition-colors mt-2"
               >
-                {addCropMutation.isPending ? 'Registering Crop...' : 'Register Crop Cycle'}
+                {addCropMutation.isPending ? 'Saving...' : 'Save Crop'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: RECORD FERTILIZER APPLICATION */}
+      {showFertModal && activeCrop && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">Record Fertilizer Application</h3>
+              <button type="button" onClick={() => setShowFertModal(false)} className="text-slate-400 hover:text-slate-600"><X className="w-4 h-4" /></button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setFormError('');
+                addFertMutation.mutate({ ...clean(fertForm, ['quantity_kg']), crop_cycle_id: activeCrop.id, growth_stage: activeCrop.growthStage || undefined });
+              }}
+              className="space-y-3 text-xs"
+            >
+              {formError && <ErrorAlert message={formError} onRetry={() => setFormError('')} />}
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Fertilizer</label>
+                <input type="text" required list="fert-types" value={fertForm.fertilizer_type}
+                  onChange={(e) => setFertForm({ ...fertForm, fertilizer_type: e.target.value })}
+                  placeholder="e.g. Urea, DAP, MOP, 10:26:26" className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs" />
+                <datalist id="fert-types">
+                  {['Urea', 'DAP', 'MOP', 'SSP', 'CAN', 'Ammonium Sulphate', '10:26:26', '12:32:16', '19:19:19', '20:20:0'].map((f) => <option key={f} value={f} />)}
+                </datalist>
+                <p className="text-[10px] text-slate-500 mt-1">Use a product name above or an N:P:K grade like 10:26:26 so nutrients can be calculated.</p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Quantity (kg, whole crop area)</label>
+                  <input type="number" step="any" min="0.1" required value={fertForm.quantity_kg}
+                    onChange={(e) => setFertForm({ ...fertForm, quantity_kg: e.target.value })} className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Date</label>
+                  <input type="date" required max={today} value={fertForm.application_date}
+                    onChange={(e) => setFertForm({ ...fertForm, application_date: e.target.value })} className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase mb-1">Method</label>
+                <select value={fertForm.method} onChange={(e) => setFertForm({ ...fertForm, method: e.target.value })} className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs">
+                  <option value="broadcasting">Broadcasting</option>
+                  <option value="band placement">Band placement</option>
+                  <option value="fertigation">Fertigation (drip)</option>
+                  <option value="foliar spray">Foliar spray</option>
+                  <option value="top dressing">Top dressing</option>
+                </select>
+              </div>
+              <button type="submit" disabled={addFertMutation.isPending}
+                className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold shadow-xs transition-colors mt-2 disabled:opacity-50">
+                {addFertMutation.isPending ? 'Saving...' : 'Save'}
               </button>
             </form>
           </div>

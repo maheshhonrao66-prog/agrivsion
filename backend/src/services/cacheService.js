@@ -1,32 +1,31 @@
-const Redis = require('ioredis');
 const config = require('../config');
 
+const MAX_MEMORY_ENTRIES = 2000;
+
+/**
+ * Cache: Redis when REDIS_URL is set, otherwise a bounded in-memory map with TTLs.
+ */
 class CacheService {
   constructor() {
-    this.memoryCache = new Map();
-    this.memoryTtl = new Map();
+    this.memory = new Map(); // key -> { value, expires }
     this.isRedisReady = false;
+    this.redis = null;
 
-    try {
+    if (config.redis.url) {
+      const Redis = require('ioredis');
       this.redis = new Redis(config.redis.url, {
-        retryStrategy: () => false, // Don't spam retries if redis is not running
-        connectTimeout: 1000,
         lazyConnect: true,
+        connectTimeout: 3000,
+        maxRetriesPerRequest: 1,
+        // Back off up to ~30s between reconnects; give up after 20 attempts (memory cache keeps working).
+        retryStrategy: (times) => (times > 20 ? null : Math.min(times * 1000, 30000)),
       });
-
-      this.redis.connect().then(() => {
-        this.isRedisReady = true;
-        console.log('[Cache] Redis connected successfully.');
-      }).catch(() => {
-        this.isRedisReady = false;
-        console.log('[Cache] Redis not available, using in-memory high performance cache.');
-      });
-
-      this.redis.on('error', () => {
-        this.isRedisReady = false;
-      });
-    } catch {
-      this.isRedisReady = false;
+      this.redis.on('ready', () => { this.isRedisReady = true; });
+      this.redis.on('error', () => { this.isRedisReady = false; });
+      this.redis.on('end', () => { this.isRedisReady = false; });
+      this.redis.connect()
+        .then(() => console.log('[Cache] Redis connected.'))
+        .catch((err) => console.warn(`[Cache] Redis unavailable (${err.message}); using in-memory cache.`));
     }
   }
 
@@ -35,20 +34,15 @@ class CacheService {
       try {
         const val = await this.redis.get(key);
         return val ? JSON.parse(val) : null;
-      } catch {
-        // Fallback to memory
-      }
+      } catch { /* fall through to memory */ }
     }
-
-    // Memory cache
-    const now = Date.now();
-    const expiry = this.memoryTtl.get(key);
-    if (expiry && now > expiry) {
-      this.memoryCache.delete(key);
-      this.memoryTtl.delete(key);
+    const entry = this.memory.get(key);
+    if (!entry) return null;
+    if (entry.expires && Date.now() > entry.expires) {
+      this.memory.delete(key);
       return null;
     }
-    return this.memoryCache.has(key) ? this.memoryCache.get(key) : null;
+    return entry.value;
   }
 
   async set(key, value, ttlSeconds = 300) {
@@ -56,25 +50,19 @@ class CacheService {
       try {
         await this.redis.set(key, JSON.stringify(value), 'EX', ttlSeconds);
         return;
-      } catch {
-        // Fallback to memory
-      }
+      } catch { /* fall through to memory */ }
     }
-
-    this.memoryCache.set(key, value);
-    if (ttlSeconds > 0) {
-      this.memoryTtl.set(key, Date.now() + ttlSeconds * 1000);
+    if (this.memory.size >= MAX_MEMORY_ENTRIES) {
+      this.memory.delete(this.memory.keys().next().value); // evict oldest insertion
     }
+    this.memory.set(key, { value, expires: ttlSeconds > 0 ? Date.now() + ttlSeconds * 1000 : null });
   }
 
   async del(key) {
     if (this.isRedisReady) {
-      try {
-        await this.redis.del(key);
-      } catch {}
+      try { await this.redis.del(key); } catch { /* ignore */ }
     }
-    this.memoryCache.delete(key);
-    this.memoryTtl.delete(key);
+    this.memory.delete(key);
   }
 }
 

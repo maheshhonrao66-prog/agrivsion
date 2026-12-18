@@ -211,8 +211,28 @@ class CropRecommenderService:
         if os.path.exists(self.encoder_path):
             self.label_encoder = joblib.load(self.encoder_path)
 
+        self.training_ranges = self.load_training_ranges()
+
+    def load_training_ranges(self):
+        """Feature ranges actually covered by the training data (inputs outside them are extrapolation)."""
+        data_path = os.path.join(os.path.dirname(self.model_path), '..', 'data', 'crop_recommendation.csv')
+        col_map = {'nitrogen': 'N', 'phosphorus': 'P', 'potassium': 'K', 'temperature': 'temperature',
+                   'humidity': 'humidity', 'ph': 'ph', 'rainfall': 'rainfall'}
+        ranges = {}
+        try:
+            df = pd.read_csv(data_path)
+            for name, col in col_map.items():
+                lo, hi = float(df[col].min()), float(df[col].max())
+                pad = 0.05 * (hi - lo)
+                ranges[name] = {'min': round(max(0.0, lo - pad), 2), 'max': round(hi + pad, 2),
+                                'unit': PLAUSIBLE_BOUNDS[name]['unit']}
+        except Exception as e:
+            print(f"[CropRecommender] Could not read training ranges ({e}); using plausibility bounds.")
+            ranges = dict(PLAUSIBLE_BOUNDS)
+        return ranges
+
     def validate_inputs(self, n: float, p: float, k: float, temp: float, hum: float, ph: float, rain: float):
-        """Checks for Out-of-Distribution (OOD) and physically impossible inputs."""
+        """Rejects physically impossible inputs and inputs outside the training distribution."""
         values = {
             'nitrogen': n, 'phosphorus': p, 'potassium': k,
             'temperature': temp, 'humidity': hum, 'ph': ph, 'rainfall': rain
@@ -220,8 +240,17 @@ class CropRecommenderService:
         for name, val in values.items():
             bounds = PLAUSIBLE_BOUNDS[name]
             if val < bounds['min'] or val > bounds['max']:
-                return False, f"Input '{name}' value {val} {bounds['unit']} is outside plausible agricultural limits [{bounds['min']} - {bounds['max']} {bounds['unit']}]."
-        return True, "Valid"
+                return False, f"Input '{name}' value {val} {bounds['unit']} is outside plausible agricultural limits [{bounds['min']} - {bounds['max']} {bounds['unit']}].", [name]
+        out_of_range = [name for name, val in values.items()
+                        if val < self.training_ranges[name]['min'] or val > self.training_ranges[name]['max']]
+        if out_of_range:
+            details = '; '.join(
+                f"{name} = {values[name]} (model trained on {self.training_ranges[name]['min']}-{self.training_ranges[name]['max']} {self.training_ranges[name]['unit']})"
+                for name in out_of_range)
+            return False, ("These inputs are outside the range the crop model was trained on, so its ranking would be "
+                           f"an unreliable extrapolation: {details}. Note: rainfall here is the seasonal rainfall of the "
+                           "growing period as used in the training data, not annual rainfall."), out_of_range
+        return True, "Valid", []
 
     def engineer_single_sample(self, n: float, p: float, k: float, temp: float, hum: float, ph: float, rain: float) -> pd.DataFrame:
         n_p = round(n / (p + 1e-4), 4)
@@ -261,11 +290,13 @@ class CropRecommenderService:
             }
 
         # 1. Out-of-Distribution validation check
-        is_valid, err_msg = self.validate_inputs(nitrogen, phosphorus, potassium, temperature, humidity, ph, rainfall)
+        is_valid, err_msg, bad_fields = self.validate_inputs(nitrogen, phosphorus, potassium, temperature, humidity, ph, rainfall)
         if not is_valid:
             return {
                 'status': 'UNSUPPORTED_INPUT',
-                'error': err_msg
+                'error': err_msg,
+                'out_of_range_fields': bad_fields,
+                'training_ranges': self.training_ranges,
             }
 
         input_df = self.engineer_single_sample(
@@ -291,11 +322,11 @@ class CropRecommenderService:
             crop = str(classes[idx]) if idx < len(classes) else f"Crop_{idx}"
             crop_key = crop.lower().strip()
             profile = CROP_AGRONOMIC_PROFILES.get(crop_key, {
-                'water_requirement': '450 - 750 mm',
-                'soil_reaction': 'pH 6.0 - 7.5',
-                'growth_duration': '90 - 120 Days',
-                'season': 'Kharif / Rabi',
-                'konkan_suitability': 'Verified Regional Agricultural Cultivar'
+                'water_requirement': None,
+                'soil_reaction': None,
+                'growth_duration': None,
+                'season': None,
+                'konkan_suitability': None
             })
             recommendations.append({
                 'crop': crop.capitalize(),
@@ -308,7 +339,7 @@ class CropRecommenderService:
                 'growth_duration': profile['growth_duration'],
                 'season': profile['season'],
                 'konkan_suitability': profile['konkan_suitability'],
-                'reasoning': f"Optimal agro-climatic match for ambient temperature ({temperature:.1f}°C) and soil pH ({ph:.1f})."
+                'reasoning': f"Model probability {prob:.0%} for the supplied soil and climate inputs."
             })
 
         top_crop = recommendations[0]

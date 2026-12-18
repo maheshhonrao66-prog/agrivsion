@@ -722,42 +722,37 @@ class RagKnowledgeService {
 
   // Getters for specific keys
   getCropKnowledge(cropName) {
-    if (!cropName) return CROPS_KNOWLEDGE_BASE['Tomato'];
+    if (!cropName) return null;
+    const name = String(cropName).toLowerCase();
     const cleanKey = Object.keys(CROPS_KNOWLEDGE_BASE).find(
-      k => k.toLowerCase() === cropName.toLowerCase() ||
-           cropName.toLowerCase().includes(k.toLowerCase())
+      k => k.toLowerCase() === name || name.includes(k.toLowerCase())
     );
-    return CROPS_KNOWLEDGE_BASE[cleanKey] || CROPS_KNOWLEDGE_BASE['Tomato'];
+    return cleanKey ? CROPS_KNOWLEDGE_BASE[cleanKey] : null;
   }
 
+  // Returns curated knowledge for a disease key, or null when none is curated.
+  // Never substitutes a different disease's treatment.
   getDiseaseKnowledge(diseaseKey) {
-    if (!diseaseKey) return DISEASE_KNOWLEDGE_BASE['Tomato___Early_blight'];
+    if (!diseaseKey) return null;
+    const name = String(diseaseKey).toLowerCase();
     const cleanKey = Object.keys(DISEASE_KNOWLEDGE_BASE).find(
-      k => k.toLowerCase() === diseaseKey.toLowerCase() ||
-           diseaseKey.toLowerCase().includes(k.toLowerCase())
+      k => k.toLowerCase() === name || name.includes(k.toLowerCase())
     );
-    return DISEASE_KNOWLEDGE_BASE[cleanKey] || {
-      pathogen: 'Identified Crop Phytopathogen',
-      symptoms: 'Observed foliar chlorotic or necrotic lesion pattern.',
-      cultural_controls: ['Isolate affected plants and maintain strict canopy aeration.'],
-      biological_controls: ['Apply biological biocontrol Trichoderma harzianum or Neem oil.'],
-      chemical_treatments: ['Apply broad-spectrum protective fungicide (Mancozeb 75% WP @ 2.5 g/L).'],
-      safety_precautions: 'Use protective gear and follow pre-harvest intervals.',
-      source: 'ICAR Agronomic IPM Manual'
-    };
+    return cleanKey ? DISEASE_KNOWLEDGE_BASE[cleanKey] : null;
   }
 
   getPestKnowledge(pestKey) {
-    if (!pestKey) return PEST_KNOWLEDGE_BASE['Aphid'];
+    if (!pestKey) return null;
+    const name = String(pestKey).toLowerCase();
+    if (name === 'none' || name === 'unknown') return null;
     const cleanKey = Object.keys(PEST_KNOWLEDGE_BASE).find(
-      k => k.toLowerCase() === pestKey.toLowerCase() ||
-           pestKey.toLowerCase().includes(k.toLowerCase())
+      k => k.toLowerCase() === name || name.includes(k.toLowerCase())
     );
-    return PEST_KNOWLEDGE_BASE[cleanKey] || PEST_KNOWLEDGE_BASE['Aphid'];
+    return cleanKey ? PEST_KNOWLEDGE_BASE[cleanKey] : null;
   }
 
   getSchemeKnowledge(schemeKey) {
-    if (!schemeKey) return GOVT_SCHEMES_KNOWLEDGE_BASE['PM_KISAN'];
+    if (!schemeKey) return null;
     const cleanKey = Object.keys(GOVT_SCHEMES_KNOWLEDGE_BASE).find(
       k => k.toLowerCase() === schemeKey.toLowerCase() ||
            schemeKey.toLowerCase().includes(k.toLowerCase())

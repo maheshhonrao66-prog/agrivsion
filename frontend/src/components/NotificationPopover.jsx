@@ -1,33 +1,61 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Bell, Check, AlertTriangle, AlertCircle, Info, Clock, ExternalLink } from 'lucide-react';
-import { notificationService } from '../services/api';
+import { useQuery } from '@tanstack/react-query';
+import { Bell, Check, AlertTriangle, AlertCircle, Info, ExternalLink } from 'lucide-react';
+import { aiService } from '../services/api';
+import { useFarm } from '../context/FarmContext';
 import { Link } from 'react-router-dom';
 
+const READ_KEY = 'agrivision_read_alerts';
+const today = () => new Date().toISOString().slice(0, 10);
+
+function loadRead() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(READ_KEY) || '{}');
+    return stored.date === today() ? new Set(stored.ids || []) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
 /**
- * NotificationPopover - Enterprise AgTech Notification Center
- * Categorizes notifications by severity (Critical / Warning / Info) with timestamps.
+ * NotificationPopover - shows today's urgent and high-priority items from the
+ * farm copilot (weather, disease follow-ups, harvest, tasks) for the selected farm.
+ * "Read" state is kept per device for the current day.
  */
 export default function NotificationPopover() {
   const [isOpen, setIsOpen] = useState(false);
+  const [readIds, setReadIds] = useState(loadRead);
   const containerRef = useRef(null);
-  const queryClient = useQueryClient();
+  const { selectedFarmId } = useFarm();
 
   const { data } = useQuery({
-    queryKey: ['notifications'],
-    queryFn: () => notificationService.getNotifications(),
-    refetchInterval: 60000,
+    queryKey: ['copilot-alerts', selectedFarmId],
+    queryFn: () => aiService.getCopilot(selectedFarmId),
+    enabled: Boolean(selectedFarmId),
+    refetchInterval: 15 * 60 * 1000,
   });
 
-  const notifications = data?.notifications || [];
+  const notifications = (data?.copilot?.recommendations || [])
+    .filter((r) => r.priority === 'urgent' || r.priority === 'high')
+    .map((r) => ({
+      id: r.id,
+      severity: r.priority === 'urgent' ? 'critical' : 'warning',
+      title: r.title,
+      message: r.action,
+      action_url: r.actionLink,
+      created_at: data?.copilot?.generatedAt,
+      is_read: readIds.has(r.id),
+    }));
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
-  const markReadMutation = useMutation({
-    mutationFn: (id) => notificationService.markAsRead(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries(['notifications']);
+  const markReadMutation = {
+    mutate: (id) => {
+      const next = new Set(readIds);
+      next.add(id);
+      setReadIds(next);
+      localStorage.setItem(READ_KEY, JSON.stringify({ date: today(), ids: [...next] }));
     },
-  });
+  };
 
   // Close on outside click
   useEffect(() => {
@@ -92,7 +120,7 @@ export default function NotificationPopover() {
                 </span>
               )}
             </div>
-            <span className="text-[11px] text-slate-400 dark:text-slate-500">Precision Ag Alerts</span>
+            <span className="text-[11px] text-slate-400 dark:text-slate-500">From the farm copilot</span>
           </div>
 
           <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
@@ -150,7 +178,7 @@ export default function NotificationPopover() {
               ))
             ) : (
               <div className="p-8 text-center text-xs text-slate-400 dark:text-slate-500">
-                No new farm notifications or weather alerts.
+                {selectedFarmId ? 'No urgent alerts for this farm today.' : 'Add a farm to receive weather and crop alerts.'}
               </div>
             )}
           </div>

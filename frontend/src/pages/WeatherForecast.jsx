@@ -36,13 +36,15 @@ export default function WeatherForecast() {
 
   // Initialize coords from selected farm if available
   useEffect(() => {
-    if (selectedFarm?.latitude && selectedFarm?.longitude) {
+    if (selectedFarm?.latitude != null && selectedFarm?.longitude != null) {
       setCustomCoords({
         lat: parseFloat(selectedFarm.latitude),
         lon: parseFloat(selectedFarm.longitude),
-        name: `${selectedFarm.name} (${selectedFarm.district || 'Farm Location'})`
+        name: selectedFarm.district ? `${selectedFarm.name} (${selectedFarm.district})` : selectedFarm.name,
       });
       setActiveLocationType('farm');
+    } else {
+      setCustomCoords(null);
     }
   }, [selectedFarm]);
 
@@ -82,10 +84,15 @@ export default function WeatherForecast() {
   };
 
   const handleSelectFarm = (f) => {
+    if (f.latitude == null || f.longitude == null) {
+      setGpsError(`${f.name} has no saved location. Add latitude and longitude under My Farms.`);
+      return;
+    }
+    setGpsError(null);
     setCustomCoords({
-      lat: parseFloat(f.latitude || 18.5204),
-      lon: parseFloat(f.longitude || 73.8567),
-      name: `${f.name} (${f.district || 'Farm'})`
+      lat: parseFloat(f.latitude),
+      lon: parseFloat(f.longitude),
+      name: f.district ? `${f.name} (${f.district})` : f.name,
     });
     setActiveLocationType('farm');
   };
@@ -93,13 +100,15 @@ export default function WeatherForecast() {
   // Build query parameters
   const queryParams = customCoords
     ? { latitude: customCoords.lat, longitude: customCoords.lon, location: customCoords.name }
-    : (selectedFarmId ? { farmId: selectedFarmId } : { latitude: 18.5204, longitude: 73.8567, location: 'Pune Agro-Zone' });
+    : null;
 
-  const { data, isLoading, isError, refetch, isFetching } = useQuery({
+  const { data, isLoading: queryLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['weather-forecast-live', queryParams],
     queryFn: () => aiService.getWeather(queryParams),
+    enabled: Boolean(queryParams),
     refetchInterval: 10 * 60 * 1000, // 10 minutes
   });
+  const isLoading = Boolean(queryParams) && queryLoading;
 
   const weather = data?.weather;
   const current = weather?.current;
@@ -151,7 +160,7 @@ export default function WeatherForecast() {
               7-Day Precision Agricultural Weather Forecast
             </h1>
             <p className="text-xs text-slate-500 mt-0.5 max-w-xl">
-              High-resolution numerical weather prediction calibrated for crop spraying windows, FAO-56 evapotranspiration, and irrigation scheduling.
+              7-day forecast from Open-Meteo with spraying, irrigation (rain vs FAO-56 reference evapotranspiration) and heat/cold guidance.
             </p>
           </div>
 
@@ -184,11 +193,11 @@ export default function WeatherForecast() {
           <div className="flex items-center justify-between text-xs text-slate-600">
             <div className="flex items-center gap-1.5 font-semibold text-slate-700">
               <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Active Target: {current?.locationName || customCoords?.name || 'Pune Agro-Zone'}</span>
+              <span>Location: {current?.locationName || customCoords?.name || 'none selected (use GPS, a farm with saved coordinates, or a region below)'}</span>
             </div>
             {current?.coordinates && (
               <span className="text-[11px] font-mono text-slate-400">
-                {current.coordinates.latitude.toFixed(2)}° N, {current.coordinates.longitude.toFixed(2)}° E • {current.elevation || 560}m MSL
+                {current.coordinates.latitude.toFixed(2)}°, {current.coordinates.longitude.toFixed(2)}°{current.elevation != null ? ` • ${Math.round(current.elevation)} m elevation` : ''}
               </span>
             )}
           </div>
@@ -250,16 +259,20 @@ export default function WeatherForecast() {
       ) : isError || !current ? (
         <div className="p-8 bg-white rounded-3xl border border-slate-200 text-center space-y-3 shadow-sm">
           <CloudRain className="w-12 h-12 text-slate-300 mx-auto" />
-          <h3 className="text-base font-bold text-slate-800">Weather Telemetry Offline</h3>
+          <h3 className="text-base font-bold text-slate-800">{queryParams ? 'Weather unavailable' : 'Choose a location'}</h3>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Unable to connect to live numerical weather servers. Check your network or try switching coordinates.
+            {!queryParams
+              ? 'This farm has no saved coordinates. Use your GPS, pick a region above, or add the location under My Farms.'
+              : (weather?.message || 'The weather service could not be reached. Try again in a moment.')}
           </p>
-          <button
-            onClick={() => refetch()}
-            className="px-4 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl"
-          >
-            Retry Connection
-          </button>
+          {queryParams && (
+            <button
+              onClick={() => refetch()}
+              className="px-4 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl"
+            >
+              Retry
+            </button>
+          )}
         </div>
       ) : (
         <>
@@ -362,7 +375,7 @@ export default function WeatherForecast() {
                   <span className="text-[10px] font-bold uppercase tracking-wider">Sunrise</span>
                   <Sunrise className="w-4 h-4 text-amber-500" />
                 </div>
-                <div className="text-2xl font-black text-slate-900">{daily[0]?.sunrise || '06:15'}</div>
+                <div className="text-2xl font-black text-slate-900">{daily[0]?.sunrise || '—'}</div>
                 <p className="text-[11px] text-slate-500">First morning light</p>
               </div>
 
@@ -371,7 +384,7 @@ export default function WeatherForecast() {
                   <span className="text-[10px] font-bold uppercase tracking-wider">Sunset</span>
                   <Sunset className="w-4 h-4 text-orange-500" />
                 </div>
-                <div className="text-2xl font-black text-slate-900">{daily[0]?.sunset || '18:05'}</div>
+                <div className="text-2xl font-black text-slate-900">{daily[0]?.sunset || '—'}</div>
                 <p className="text-[11px] text-slate-500">End of field daylight</p>
               </div>
 
@@ -381,7 +394,7 @@ export default function WeatherForecast() {
                   <Sparkles className="w-4 h-4 text-emerald-500" />
                 </div>
                 <div className="text-2xl font-black text-emerald-800">
-                  {weather.gddSummary?.sevenDayAccumulation || 85} <span className="text-xs font-normal text-slate-500">GDD</span>
+                  {weather.gddSummary?.sevenDayAccumulation ?? '—'} <span className="text-xs font-normal text-slate-500">GDD</span>
                 </div>
                 <p className="text-[11px] text-slate-500">Heat accumulation</p>
               </div>

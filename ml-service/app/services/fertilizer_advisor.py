@@ -8,6 +8,23 @@ Zero AI/LLM numerical hallucinations.
 import os
 import json
 
+# Upper bounds (kg/ha) for N, P2O5 and K2O, broadly in line with the highest
+# Indian package-of-practice recommendations. Used only as a safety cap.
+DEFAULT_DOSE_CEILING = {'n': 300.0, 'p': 150.0, 'k': 250.0}
+DOSE_CEILINGS_KG_PER_HA = {
+    'sugarcane': {'n': 400.0, 'p': 200.0, 'k': 250.0},
+    'banana': {'n': 600.0, 'p': 300.0, 'k': 900.0},
+    'papaya': {'n': 500.0, 'p': 500.0, 'k': 500.0},
+    'potato': {'n': 300.0, 'p': 200.0, 'k': 300.0},
+    'tomato': {'n': 250.0, 'p': 150.0, 'k': 200.0},
+    'chickpea': {'n': 40.0, 'p': 80.0, 'k': 60.0},
+    'lentil': {'n': 40.0, 'p': 80.0, 'k': 60.0},
+    'blackgram': {'n': 40.0, 'p': 80.0, 'k': 60.0},
+    'mungbean': {'n': 40.0, 'p': 80.0, 'k': 60.0},
+    'pigeonpeas': {'n': 40.0, 'p': 80.0, 'k': 60.0},
+    'soybean': {'n': 60.0, 'p': 100.0, 'k': 80.0},
+}
+
 class FertilizerAdvisorService:
     def __init__(self):
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -23,66 +40,66 @@ class FertilizerAdvisorService:
         else:
             print(f"[FertilizerAdvisor] Warning: Rules file not found at {self.rules_path}")
 
-    def advise(self, crop_name: str, growth_stage: str, target_yield: float, farm_area_acres: float,
+    def resolve_crop_key(self, crop_name: str):
+        crop_clean = (crop_name or '').lower().strip()
+        aliases = [('paddy', 'rice'), ('rice', 'rice'), ('wheat', 'wheat'), ('cotton', 'cotton'), ('sugarcane', 'sugarcane'),
+                   ('potato', 'potato'), ('onion', 'onion'), ('maize', 'maize'), ('corn', 'maize'), ('soya', 'soybean'),
+                   ('soybean', 'soybean'), ('tomato', 'tomato'), ('gram', 'chickpea'), ('chickpea', 'chickpea'),
+                   ('tur', 'pigeonpeas'), ('pigeon', 'pigeonpeas'), ('groundnut', 'groundnut'), ('mustard', 'mustard')]
+        crops = self.rules.get('crops', {})
+        if crop_clean in crops:
+            return crop_clean
+        for needle, key in aliases:
+            if needle in crop_clean and key in crops:
+                return key
+        return None
+
+    def advise(self, crop_name: str, growth_stage: str, target_yield_q_per_acre: float, farm_area_acres: float,
                soil_n: float = None, soil_p: float = None, soil_k: float = None, soil_ph: float = None):
-        # 1. Input Sanity Checks
+        # 1. Input sanity checks
         if farm_area_acres <= 0.0 or farm_area_acres > 10000.0:
             return {
                 'status': 'UNSUPPORTED_INPUT',
                 'error': f"Invalid farm area: {farm_area_acres} acres. Must be between 0.1 and 10,000 acres."
             }
 
-        if target_yield <= 0.0:
-            return {
-                'status': 'UNSUPPORTED_INPUT',
-                'error': f"Target yield must be positive. Received {target_yield}."
-            }
-
         missing = [name for name, val in (('soil_n', soil_n), ('soil_p', soil_p), ('soil_k', soil_k), ('soil_ph', soil_ph)) if val is None]
-        if missing and (soil_n is None and soil_p is None and soil_k is None and soil_ph is None):
+        if missing:
             return {
                 'status': 'INSUFFICIENT_DATA',
-                'error': f"Soil test measurements missing: {', '.join(missing)}. Please record soil test values or enter measured N, P, K and pH."
+                'missing_fields': missing,
+                'error': f"Soil test values missing: {', '.join(missing)}. STCR doses need measured available N, P, K (kg/ha) and pH."
             }
 
-        crop_clean = crop_name.lower().strip()
-        crops_dict = self.rules.get('crops', {})
-        crop_key = crop_clean
-        if 'rice' in crop_clean or 'paddy' in crop_clean:
-            crop_key = 'rice'
-        elif 'wheat' in crop_clean:
-            crop_key = 'wheat'
-        elif 'cotton' in crop_clean:
-            crop_key = 'cotton'
-        elif 'sugarcane' in crop_clean:
-            crop_key = 'sugarcane'
-        elif 'potato' in crop_clean:
-            crop_key = 'potato'
-        elif 'onion' in crop_clean:
-            crop_key = 'onion'
-        elif 'maize' in crop_clean or 'corn' in crop_clean:
-            crop_key = 'maize'
-        elif 'soybean' in crop_clean or 'soya' in crop_clean:
-            crop_key = 'soybean'
-        rule = crops_dict.get(crop_key, self.rules.get('default_crop', {}))
+        crop_key = self.resolve_crop_key(crop_name)
+        rule = self.rules.get('crops', {}).get(crop_key) if crop_key else None
+        rule_source = 'crop-specific' if rule else 'generic'
+        if rule is None:
+            rule = self.rules.get('default_crop', {})
 
-        # Default regional benchmark soil values if farmer hasn't submitted a lab test yet
-        sn = float(soil_n) if soil_n is not None else 240.0 # kg/ha medium range
-        sp = float(soil_p) if soil_p is not None else 22.0  # kg/ha medium range
-        sk = float(soil_k) if soil_k is not None else 210.0 # kg/ha medium range
-        ph = float(soil_ph) if soil_ph is not None else 6.8
+        limits = rule.get('yield_limits_q_per_acre')
+        if target_yield_q_per_acre is None or target_yield_q_per_acre <= 0.0:
+            return {
+                'status': 'INSUFFICIENT_DATA',
+                'missing_fields': ['target_yield_q_per_acre'],
+                'error': 'A target yield (quintals per acre) is required.'
+                         + (f" Typical for {crop_name}: {limits['typical']} q/acre." if limits else ''),
+            }
+        if limits and rule_source == 'crop-specific' and not (limits['min'] * 0.5 <= target_yield_q_per_acre <= limits['max'] * 1.5):
+            return {
+                'status': 'UNSUPPORTED_INPUT',
+                'error': (f"Target yield {target_yield_q_per_acre} q/acre is implausible for {crop_name} "
+                          f"(expected about {limits['min']}-{limits['max']} q/acre). Check the unit: 1 quintal = 100 kg."),
+            }
+
+        sn, sp, sk, ph = float(soil_n), float(soil_p), float(soil_k), float(soil_ph)
 
         stcr = rule.get('stcr_constants', {})
         fn_c = stcr.get('fn', {'yield_coeff': 3.8, 'soil_coeff': 0.40})
         fp_c = stcr.get('fp', {'yield_coeff': 2.5, 'soil_coeff': 0.50})
         fk_c = stcr.get('fk', {'yield_coeff': 2.9, 'soil_coeff': 0.22})
 
-        # Smart unit normalization:
-        # If target_yield is provided in kg/acre (> 80), convert to quintals/acre
-        # 1 quintal = 100 kg
-        t_quintals_per_acre = float(target_yield)
-        if t_quintals_per_acre > 80.0:
-            t_quintals_per_acre = t_quintals_per_acre / 100.0
+        t_quintals_per_acre = float(target_yield_q_per_acre)
 
         # Convert target yield to Q/ha (1 ha = 2.47105 acres)
         t_ha = t_quintals_per_acre * 2.47105
@@ -102,6 +119,21 @@ class FertilizerAdvisorService:
         # In alkaline soils (pH > 7.8), phosphorus precipitates with calcium
         elif ph > 7.8:
             req_p_ha *= 1.10
+
+        # Agronomic safety ceilings (kg/ha of N, P2O5, K2O). The STCR constants above are
+        # generic for several crops; at high targets the linear equation can exceed any
+        # recommended package of practice, so the dose is capped and the cap is reported.
+        warnings = []
+        cap = DOSE_CEILINGS_KG_PER_HA.get(crop_key or '', DEFAULT_DOSE_CEILING)
+        for label, key, value in (('N', 'n', req_n_ha), ('P2O5', 'p', req_p_ha), ('K2O', 'k', req_k_ha)):
+            if value > cap[key]:
+                warnings.append(
+                    f"{label} requirement from the STCR equation ({value:.0f} kg/ha) exceeds the agronomic "
+                    f"ceiling of {cap[key]:.0f} kg/ha for this crop; capped. Confirm with a local soil-testing lab."
+                )
+        req_n_ha = min(req_n_ha, cap['n'])
+        req_p_ha = min(req_p_ha, cap['p'])
+        req_k_ha = min(req_k_ha, cap['k'])
 
         # Total elemental requirements for the farm's exact acreage
         # area_ha = farm_area_acres * 0.404686
@@ -213,7 +245,14 @@ class FertilizerAdvisorService:
                 'micronutrients': micronutrients,
                 'recommended_biofertilizers': biofertilizers
             },
-            'methodology': 'ICAR-AICRP Soil Test Crop Response (STCR) Targeted Yield Formulation'
+            'methodology': 'Soil Test Crop Response (STCR) targeted-yield equations',
+            'rule_source': rule_source,
+            'rule_note': (None if rule_source == 'crop-specific' else
+                          f"No crop-specific STCR constants for '{crop_name}'; generic constants were used. "
+                          'Verify with a crop-specific recommendation from your state agricultural university.'),
+            'soil_inputs_used': {'soil_n_kg_ha': sn, 'soil_p_kg_ha': sp, 'soil_k_kg_ha': sk, 'soil_ph': ph},
+            'dose_capped': bool(warnings),
+            'warnings': warnings
         }
 
 fertilizer_advisor_service = FertilizerAdvisorService()

@@ -72,8 +72,8 @@ export default function AdminDashboard() {
               <div className="text-xl font-black text-slate-900">Port 8000</div>
               <div className="flex items-center gap-2 text-xs">
                 <span className={`w-2 h-2 rounded-full ${infra.mlMicroservice?.status === 'healthy' ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                <span className="font-semibold text-slate-700 capitalize">{infra.mlMicroservice?.status || 'Active'}</span>
-                <span className="text-slate-400 font-mono">v1.0.0</span>
+                <span className="font-semibold text-slate-700 capitalize">{infra.mlMicroservice?.status || 'offline'}</span>
+                {infra.mlMicroservice?.version && <span className="text-slate-400 font-mono">v{infra.mlMicroservice.version}</span>}
               </div>
             </div>
 
@@ -98,11 +98,11 @@ export default function AdminDashboard() {
                 <Database className="w-4 h-4 text-indigo-600" />
               </div>
               <div className="text-xl font-black text-slate-900 truncate">
-                {infra.database?.type || 'PostgreSQL'}
+                {infra.database?.type || 'Unknown'}
               </div>
               <div className="flex items-center gap-2 text-xs">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span className="font-semibold text-slate-700">Persistent Synchronized</span>
+                <span className={`w-2 h-2 rounded-full ${infra.database?.connected ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                <span className="font-semibold text-slate-700">{infra.database?.connected ? 'Connected' : 'Not connected'}</span>
               </div>
             </div>
 
@@ -113,10 +113,10 @@ export default function AdminDashboard() {
                 <HardDrive className="w-4 h-4 text-amber-600" />
               </div>
               <div className="text-xl font-black text-slate-900 capitalize truncate">
-                {infra.storage?.driver || 'MinIO/S3'}
+                {infra.storage?.driver || 'Unknown'}
               </div>
               <div className="flex items-center gap-2 text-xs text-slate-500 font-mono">
-                <span>Bucket: {infra.storage?.bucket || 'agrivision-crops'}</span>
+                <span className="truncate">{infra.storage?.bucket ? `Bucket: ${infra.storage.bucket}` : infra.storage?.path || 'Local uploads directory'}</span>
               </div>
             </div>
           </div>
@@ -132,7 +132,7 @@ export default function AdminDashboard() {
               <div className="text-xs font-medium text-slate-500 mt-0.5">Farms Monitored</div>
             </div>
             <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-xs">
-              <div className="text-2xl font-black text-emerald-700">{stats.modelsCount || 8}</div>
+              <div className="text-2xl font-black text-emerald-700">{stats.modelsCount ?? '—'}</div>
               <div className="text-xs font-medium text-slate-500 mt-0.5">Active ML Pipelines</div>
             </div>
             <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-xs">
@@ -187,7 +187,7 @@ export default function AdminDashboard() {
                           {m.algorithm || m.model_name}
                         </td>
                         <td className="py-3 px-3 font-mono text-slate-600">
-                          {m.version_tag || 'v1.0.0'}
+                          {m.version_tag || '—'}
                         </td>
                         <td className="py-3 px-3 text-slate-500 max-w-xs truncate" title={m.dataset_source}>
                           {m.dataset_source}
@@ -240,7 +240,7 @@ export default function AdminDashboard() {
                       <span className="text-slate-400 font-mono text-[11px]">
                         {new Date(req.created_at).toLocaleTimeString()}
                       </span>
-                      <StatusBadge status="healthy" label={req.status || 'Success'} size="sm" />
+                      <StatusBadge status={req.status === 'failed' ? 'critical' : req.status === 'completed' ? 'healthy' : 'neutral'} label={req.status || 'unknown'} size="sm" />
                     </div>
                   </div>
                 ))}
