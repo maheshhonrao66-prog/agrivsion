@@ -93,7 +93,7 @@ def models_status():
 @app.get("/health")
 def health_check():
     status = models_status()
-    # Pest detection is intentionally not available yet, so it doesn't degrade health.
+    # Pest identification is optional (needs a separately trained head), so it doesn't degrade health.
     core = {k: v for k, v in status.items() if k != 'pest_detector'}
     return {
         'status': 'healthy' if all(core.values()) else 'degraded',
@@ -140,7 +140,11 @@ async def detect_disease(file: UploadFile = File(...)):
 
 @app.post("/api/v1/pest/detect")
 async def detect_pest(file: UploadFile = File(...)):
-    return pest_detector_service.detect(b'')
+    try:
+        data = await read_upload(file)
+    except ValueError:
+        return too_large()
+    return pest_detector_service.detect(data)
 
 
 @app.post("/api/v1/weed/detect")

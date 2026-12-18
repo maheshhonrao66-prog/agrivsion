@@ -188,7 +188,7 @@ Know what the deployed system can and cannot do before showing it to farmers:
 | Harvest window | Growing-degree-day phenology using real temperatures since sowing. |
 | Fertilizer advice | STCR targeted-yield equations with generic constants for many crops. Doses are capped at agronomic ceilings, and a warning appears when a cap applies. Needs a soil test. |
 | Disease detection | EfficientNet trained on PlantVillage, which is lab photos of single leaves. Field photos often return `LOW_CONFIDENCE`, and then no treatment is prescribed. |
-| Pest identification | **Not available**: no trained model ships with the service. The page offers a scouting checklist and IPM guidance by pest name. |
+| Pest identification | Classifier trained on IP102 (102 crop-pest species) using the disease model's EfficientNet-B0 features. On 22,619 held-out test photos it answers for 86% and gets the pest group right 90% of the time when it answers. Species exact: 70% (top 3: 85%). Uncertain photos get candidates only, with no spray advice. Unfamiliar photos (not a crop insect or plant) are declined. It cannot count insects, so ETL decisions need field scouting. Weakest groups: bollworm (37%) and mealybug (67%). IP102 is licensed for research use: retrain on a commercially licensed dataset before commercial use. Retrain with `python -m app.train.train_pest_classifier` (dataset in `data/raw/ip102`). |
 | Weed detection | **Heuristic only**: an Excess-Green estimate of vegetation cover. It cannot tell weeds from crop. |
 | Market prices | Need `DATA_GOV_IN_API_KEY`. A trend needs at least 8 days of records for that commodity. |
 | Uploaded images | Stored on the backend's disk. On the free plan they are lost on every redeploy or restart. |

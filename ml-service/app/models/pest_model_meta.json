@@ -1,8 +1,260 @@
 {
-  "model_name": "AgriVision Pest Identification",
-  "version": "0.0.0",
-  "trained": false,
-  "status": "not_available",
-  "notes": "No trained pest model is installed. Train a detector or classifier on a labelled pest dataset (e.g. IP102), store it in app/models/, and record real evaluation metrics here with \"trained\": true.",
-  "ipm_taxonomy_classes": ["Aphid", "Whitefly", "Armyworm", "Bollworm", "Fruit Borer", "Leafhopper", "Stem Borer", "Thrips", "Spider Mite", "Grasshopper", "Cutworm", "Mealybug"]
+  "model_name": "AgriVision Insect Pest Classifier",
+  "version": "1.0.0",
+  "trained": true,
+  "status": "available",
+  "architecture": "EfficientNet-B0 (ImageNet-pretrained, frozen, shared with the disease model) + mlp head, temperature-scaled softmax",
+  "head_type": "mlp",
+  "weights_file": "pest_head.pt",
+  "backbone": "shared:disease_efficientnet_b0",
+  "class_order": [
+    "rice leaf roller",
+    "rice leaf caterpillar",
+    "paddy stem maggot",
+    "asiatic rice borer",
+    "yellow rice borer",
+    "rice gall midge",
+    "Rice Stemfly",
+    "brown plant hopper",
+    "white backed plant hopper",
+    "small brown plant hopper",
+    "rice water weevil",
+    "rice leafhopper",
+    "grain spreader thrips",
+    "rice shell pest",
+    "grub",
+    "mole cricket",
+    "wireworm",
+    "white margined moth",
+    "black cutworm",
+    "large cutworm",
+    "yellow cutworm",
+    "red spider",
+    "corn borer",
+    "army worm",
+    "aphids",
+    "Potosiabre vitarsis",
+    "peach borer",
+    "english grain aphid",
+    "green bug",
+    "bird cherry-oataphid",
+    "wheat blossom midge",
+    "penthaleus major",
+    "longlegged spider mite",
+    "wheat phloeothrips",
+    "wheat sawfly",
+    "cerodonta denticornis",
+    "beet fly",
+    "flea beetle",
+    "cabbage army worm",
+    "beet army worm",
+    "Beet spot flies",
+    "meadow moth",
+    "beet weevil",
+    "sericaorient alismots chulsky",
+    "alfalfa weevil",
+    "flax budworm",
+    "alfalfa plant bug",
+    "tarnished plant bug",
+    "Locustoidea",
+    "lytta polita",
+    "legume blister beetle",
+    "blister beetle",
+    "therioaphis maculata Buckton",
+    "odontothrips loti",
+    "Thrips",
+    "alfalfa seed chalcid",
+    "Pieris canidia",
+    "Apolygus lucorum",
+    "Limacodidae",
+    "Viteus vitifoliae",
+    "Colomerus vitis",
+    "Brevipoalpus lewisi McGregor",
+    "oides decempunctata",
+    "Polyphagotars onemus latus",
+    "Pseudococcus comstocki Kuwana",
+    "parathrene regalis",
+    "Ampelophaga",
+    "Lycorma delicatula",
+    "Xylotrechus",
+    "Cicadella viridis",
+    "Miridae",
+    "Trialeurodes vaporariorum",
+    "Erythroneura apicalis",
+    "Papilio xuthus",
+    "Panonchus citri McGregor",
+    "Phyllocoptes oleiverus ashmead",
+    "Icerya purchasi Maskell",
+    "Unaspis yanonensis",
+    "Ceroplastes rubens",
+    "Chrysomphalus aonidum",
+    "Parlatoria zizyphus Lucus",
+    "Nipaecoccus vastalor",
+    "Aleurocanthus spiniferus",
+    "Tetradacus c Bactrocera minax",
+    "Dacus dorsalis(Hendel)",
+    "Bactrocera tsuneonis",
+    "Prodenia litura",
+    "Adristyrannus",
+    "Phyllocnistis citrella Stainton",
+    "Toxoptera citricidus",
+    "Toxoptera aurantii",
+    "Aphis citricola Vander Goot",
+    "Scirtothrips dorsalis Hood",
+    "Dasineura sp",
+    "Lawana imitata Melichar",
+    "Salurnis marginella Guerr",
+    "Deporaus marginatus Pascoe",
+    "Chlumetia transversa",
+    "Mango flat beak leafhopper",
+    "Rhytidodera bowrinii white",
+    "Sternochetus frigidus",
+    "Cicadellidae",
+    "no_insect_visible"
+  ],
+  "no_pest_class": "no_insect_visible",
+  "input_size": [
+    224,
+    224
+  ],
+  "softmax_temperature": 0.7572,
+  "answer_threshold": 0.44,
+  "ood_similarity_threshold": 0.345,
+  "centroids_file": "pest_centroids.pt",
+  "answer_threshold_note": "Group confidence needed to give an identification; chosen on the IP102 validation split so that answered predictions reach 90% group accuracy.",
+  "dataset": {
+    "name": "IP102 (102 crop insect-pest classes) + PlantVillage leaf photos as a no-insect class",
+    "source": "huggingface.co/datasets/EnmmmmOvO/insect-pest-dataset (IP102, Wu et al. CVPR 2019); PlantVillage",
+    "license": "IP102: academic research use; PlantVillage: CC BY-SA 4.0",
+    "train_images": 47095,
+    "validation_images": 8008,
+    "test_images": 23619,
+    "best_epoch": 32
+  },
+  "evaluation_metrics": {
+    "split": "official IP102 test split + PlantVillage test leaves (not used for training, calibration or threshold)",
+    "species_top1_accuracy": 0.6968,
+    "species_top3_accuracy": 0.8465,
+    "species_macro_f1": 0.626,
+    "group_top1_accuracy": 0.8272,
+    "answer_threshold": 0.44,
+    "coverage_at_threshold": 0.8641,
+    "group_accuracy_when_answered": 0.8987,
+    "insect_photos_wrongly_called_no_insect": 0.0009,
+    "leaf_photos_correctly_called_no_insect": 1.0,
+    "insect_test_images": 22619,
+    "leaf_test_images": 1000,
+    "ood_similarity_threshold": 0.345,
+    "insect_photos_declined_as_unfamiliar": 0.0185,
+    "leaf_photos_declined_as_unfamiliar": 0.007,
+    "per_group_accuracy": {
+      "Aphid": {
+        "test_images": 2046,
+        "accuracy": 0.8426
+      },
+      "Armyworm": {
+        "test_images": 1453,
+        "accuracy": 0.7481
+      },
+      "Beetle": {
+        "test_images": 1682,
+        "accuracy": 0.8805
+      },
+      "Bollworm": {
+        "test_images": 320,
+        "accuracy": 0.3688
+      },
+      "Cutworm": {
+        "test_images": 549,
+        "accuracy": 0.7723
+      },
+      "Fruit Borer": {
+        "test_images": 208,
+        "accuracy": 0.7788
+      },
+      "Fruit Fly": {
+        "test_images": 300,
+        "accuracy": 0.8733
+      },
+      "Gall Midge & Maggot": {
+        "test_images": 640,
+        "accuracy": 0.725
+      },
+      "Grasshopper": {
+        "test_images": 419,
+        "accuracy": 0.9189
+      },
+      "Leaf Miner": {
+        "test_images": 286,
+        "accuracy": 0.7448
+      },
+      "Leaf-feeding Caterpillar": {
+        "test_images": 1760,
+        "accuracy": 0.8477
+      },
+      "Leafhopper": {
+        "test_images": 2279,
+        "accuracy": 0.8833
+      },
+      "Mealybug": {
+        "test_images": 123,
+        "accuracy": 0.6748
+      },
+      "Mite": {
+        "test_images": 574,
+        "accuracy": 0.8223
+      },
+      "Other Insect": {
+        "test_images": 257,
+        "accuracy": 0.6304
+      },
+      "Plant Bug": {
+        "test_images": 2083,
+        "accuracy": 0.8728
+      },
+      "Planthopper": {
+        "test_images": 2600,
+        "accuracy": 0.8577
+      },
+      "Scale Insect": {
+        "test_images": 512,
+        "accuracy": 0.8223
+      },
+      "Stem Borer": {
+        "test_images": 1624,
+        "accuracy": 0.7925
+      },
+      "Thrips": {
+        "test_images": 701,
+        "accuracy": 0.7618
+      },
+      "Weevil": {
+        "test_images": 709,
+        "accuracy": 0.7659
+      },
+      "White Grub & Soil Pest": {
+        "test_images": 1078,
+        "accuracy": 0.9147
+      },
+      "Whitefly": {
+        "test_images": 416,
+        "accuracy": 0.8389
+      }
+    },
+    "validation": {
+      "species_top1_accuracy": 0.7005,
+      "species_top3_accuracy": 0.8464,
+      "species_macro_f1": 0.6273,
+      "group_top1_accuracy": 0.8265,
+      "answer_threshold": 0.44,
+      "coverage_at_threshold": 0.8587,
+      "group_accuracy_when_answered": 0.9017,
+      "insect_photos_wrongly_called_no_insect": 0.0019,
+      "leaf_photos_correctly_called_no_insect": 0.996,
+      "insect_test_images": 7508,
+      "leaf_test_images": 500
+    }
+  },
+  "limitations": "Identifies 102 insect species photographed mostly in East Asian crops (rice, maize, wheat, beet, alfalfa, grape, citrus, mango); Indian pests outside these classes (e.g. pink bollworm, fall armyworm, whitefly on cotton) may be mis-grouped. Works best on a clear close-up of one insect. Species-level names are less reliable than the management group. It cannot count insects or measure infestation level.",
+  "training_date": "2026-12-18T20:14:39Z"
 }

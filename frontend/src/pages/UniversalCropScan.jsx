@@ -83,7 +83,7 @@ export default function UniversalCropScan() {
               Crop Photo Check
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              One photo runs the leaf-disease classifier and the green-cover estimate. Pest identification is not available (no trained model).
+              One photo runs the leaf-disease classifier, the insect-pest classifier and the green-cover estimate.
             </p>
           </div>
 
@@ -284,7 +284,7 @@ export default function UniversalCropScan() {
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                         <Bug className="w-3.5 h-3.5 text-amber-600" />
-                        <span>Pest identification</span>
+                        <span>Insect pest identification</span>
                       </span>
                       <StatusBadge
                         status={subAnalyses.pest?.status === 'success' ? 'healthy' : 'monitor'}
@@ -326,7 +326,7 @@ export default function UniversalCropScan() {
           </div>
 
           {/* Actionable Treatment Protocol (Cultural, Biological, Chemical) */}
-          {result.recommendedAction && result.hasDisease && ((result.recommendedAction.cultural || []).length + (result.recommendedAction.biological || []).length + (result.recommendedAction.chemical || []).length) > 0 && (
+          {result.recommendedAction && (result.hasDisease || result.hasPests) && ((result.recommendedAction.cultural || []).length + (result.recommendedAction.biological || []).length + (result.recommendedAction.chemical || []).length) > 0 && (
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 flex-wrap gap-2">
                 <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">

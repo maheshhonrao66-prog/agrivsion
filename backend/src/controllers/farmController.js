@@ -226,7 +226,22 @@ async function getFertilizerApplications(req, res, next) {
   }
 }
 
+async function getPestScans(req, res, next) {
+  try {
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
+    const result = await db.query(
+      `SELECT id, crop_cycle_id, image_url, dominant_pest AS pest_group, likely_species, confidence,
+              model_version, created_at
+         FROM pest_scans WHERE farm_id = $1 ORDER BY created_at DESC LIMIT $2`,
+      [req.farm.id, limit]
+    );
+    res.json({ success: true, pestScans: result.rows });
+  } catch (err) {
+    next(err);
+  }
+}
 module.exports = {
+  getPestScans,
   createFarm,
   getFarms,
   getFarmById,

@@ -12,6 +12,8 @@ const db = require('../db');
  */
 const SPRAY_WIND_LIMIT_KMH = 15;
 const SPRAY_RAIN_PROB_LIMIT = 40;
+// DB drivers may return Date objects or strings; always show YYYY-MM-DD.
+const isoDay = (v) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? String(v).slice(0, 10) : d.toLocaleDateString('en-CA'); };
 
 class DecisionEngine {
   async getDailyFarmCopilot(farmId, userId) {
@@ -21,11 +23,12 @@ class DecisionEngine {
     const activeCrop = context.activeCrop;
 
     const q = (sql) => db.query(sql, [farmId]).then((r) => r.rows).catch(() => []);
-    const [recentDiseases, recentYields, recentHarvests, pendingTasks] = await Promise.all([
+    const [recentDiseases, recentYields, recentHarvests, pendingTasks, recentPests] = await Promise.all([
       q('SELECT * FROM disease_scans WHERE farm_id = $1 ORDER BY created_at DESC LIMIT 3'),
       q('SELECT * FROM yield_predictions WHERE farm_id = $1 ORDER BY created_at DESC LIMIT 1'),
       q('SELECT * FROM harvest_predictions WHERE farm_id = $1 ORDER BY created_at DESC LIMIT 1'),
       q("SELECT * FROM farming_tasks WHERE farm_id = $1 AND status = 'pending' ORDER BY due_date ASC LIMIT 5"),
+      q("SELECT * FROM pest_scans WHERE farm_id = $1 AND created_at >= CURRENT_TIMESTAMP - INTERVAL '14 days' ORDER BY created_at DESC LIMIT 1"),
     ]);
 
     const recommendations = [];
@@ -113,7 +116,7 @@ class DecisionEngine {
         priority: topDisease.severity_level === 'Severe' || topDisease.severity_level === 'Critical' ? 'urgent' : 'high',
         category: 'pest_disease',
         title: `Follow up on ${name}`,
-        action: `A leaf scan on ${String(topDisease.created_at).slice(0, 10)} was classified as ${name} (${Math.round(topDisease.confidence * 100)}% model confidence). Inspect nearby plants and confirm with your local KVK before treating.`,
+        action: `A leaf scan on ${isoDay(topDisease.created_at)} was classified as ${name} (${Math.round(topDisease.confidence * 100)}% model confidence). Inspect nearby plants and confirm with your local KVK before treating.`,
         actionLink: '/protection/scan',
         evidence: {
           source: `Leaf disease classifier (${topDisease.model_version || 'version not recorded'})`,
@@ -121,6 +124,32 @@ class DecisionEngine {
           freshness: topDisease.created_at,
           confidence: topDisease.confidence,
           factors: [`Severity: ${topDisease.severity_level ?? 'n/a'}`, `Estimated lesion area: ${topDisease.affected_area_pct ?? 'n/a'}%`],
+        },
+      });
+    }
+
+    // 2b. Insect identified from a photo in the last 14 days
+    const topPest = recentPests[0];
+    if (topPest && topPest.dominant_pest) {
+      let etl = null;
+      try { etl = JSON.parse(topPest.ipm_measures_json || '{}').etl_threshold || null; } catch { etl = null; }
+      recommendations.push({
+        id: `rec-pest-${topPest.id}`,
+        type: 'prediction',
+        priority: 'high',
+        category: 'pest_disease',
+        title: `Check field counts for ${topPest.dominant_pest}`,
+        action: `A photo on ${isoDay(topPest.created_at)} was identified as ${topPest.dominant_pest}`
+          + `${topPest.likely_species ? ` (likely ${topPest.likely_species})` : ''}`
+          + `${topPest.confidence != null ? ` with ${Math.round(topPest.confidence * 100)}% model confidence` : ''}. `
+          + 'Scout 10-20 plants and compare with the economic threshold before any spray.',
+        actionLink: '/crop-health/pest',
+        evidence: {
+          source: `Insect pest classifier (${topPest.model_version || 'version not recorded'})`,
+          rule: 'Pest identified from a photo in the last 14 days',
+          freshness: topPest.created_at,
+          confidence: topPest.confidence,
+          factors: etl ? [`Economic threshold: ${etl}`] : [],
         },
       });
     }

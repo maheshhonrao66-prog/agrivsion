@@ -265,12 +265,24 @@ class TestDiseaseDetector:
 
 # --- Module 6: Pest Detector Tests ---
 class TestPestDetector:
-    def test_reports_unavailable_without_model(self):
-        assert pest_detector_service.is_ready is False
+    def test_status_contract(self):
         leaf_bytes = create_test_leaf_image(color=(40, 140, 40), with_lesion=True)
         res = pest_detector_service.detect(leaf_bytes)
-        assert res['status'] == 'MODEL_UNAVAILABLE'
-        assert 'detections' not in res and 'pest_count' not in res
+        if not pest_detector_service.is_ready:
+            assert res['status'] == 'MODEL_UNAVAILABLE'
+            return
+        # Synthetic drawings may be declined as unfamiliar images (out-of-domain gate).
+        assert res['status'] in ('ANALYSIS_COMPLETE', 'LOW_CONFIDENCE', 'UNSUPPORTED_INPUT')
+        if res['status'] == 'UNSUPPORTED_INPUT':
+            return
+        # The classifier identifies; it never claims to count insects.
+        assert 'pest_count' not in res and 'detections' not in res
+        assert res['can_count_insects'] is False
+        if res['status'] == 'LOW_CONFIDENCE':
+            assert 'guidance' not in res
+        elif res.get('pest_detected'):
+            assert res['group_confidence'] >= res['answer_threshold']
+            assert res['guidance']['etl_threshold']
 
     def test_guidance_lookup_for_known_classes(self):
         name = pest_detector_service.classes[0]
@@ -278,6 +290,10 @@ class TestPestDetector:
         assert res is not None and res['pest'] == name
         assert pest_detector_service.guidance('not-a-real-pest') is None
 
+    def test_every_species_group_has_guidance(self):
+        from app.services.pest_classes import PEST_GROUPS
+        from app.services.pest_detector import PEST_TAXONOMY
+        assert set(PEST_GROUPS) <= set(PEST_TAXONOMY)
 # --- Module 7: Weed Detector Tests ---
 class TestWeedDetector:
     def test_vegetation_cover_heuristic(self):

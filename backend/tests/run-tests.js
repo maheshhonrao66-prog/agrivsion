@@ -331,11 +331,28 @@ async function main() {
     expectStatus(r, 400);
   });
 
-  await test('pest scan reports model unavailable (503)', async () => {
-    const form = imageForm(leaf);
+  await test('pest scan gives a gated identification, never counts', async () => {
+    const health = await api.get('/api/health');
+    const ready = health.data.components?.mlModels?.pest_detector === true;
+    const form = imageForm(leaf, { farm_id: farmId });
     const r = await api.post('/api/ai/pest-scan', form, { headers: { ...form.getHeaders(), ...auth(token).headers } });
-    expectStatus(r, 503);
-    assert(r.data.status === 'service_unavailable');
+    if (!ready) {
+      expectStatus(r, 503);
+      assert(r.data.status === 'service_unavailable');
+      return;
+    }
+    expectStatus(r, [200, 422]);
+    assert(!('pest_count' in r.data) && !('detections' in r.data), 'pest scan must not report insect counts');
+    if (r.status === 200) {
+      assert(typeof r.data.pest_detected === 'boolean');
+      if (r.data.pest_detected) {
+        assert(r.data.pest_group && r.data.guidance && typeof r.data.group_confidence === 'number', 'incomplete identification');
+      }
+    } else {
+      // synthetic test images may be declined as unfamiliar (out-of-domain gate)
+      assert(r.data.status === 'unsupported_input' || (r.data.status === 'low_confidence' && Array.isArray(r.data.top_candidates)), r.data.status);
+      assert(!r.data.guidance || Array.isArray(r.data.guidance), 'no IPM prescription on low confidence');
+    }
   });
 
   await test('weed page returns vegetation cover estimate, no weed identification', async () => {
@@ -346,11 +363,13 @@ async function main() {
     assert(r.data.can_identify_weeds === false);
   });
 
-  await test('universal scan runs once and reports pest as unavailable', async () => {
+  await test('universal scan runs disease, pest and cover analyses once', async () => {
     const form = imageForm(leaf, { farm_id: farmId });
     const r = await api.post('/api/ai/scan', form, { headers: { ...form.getHeaders(), ...auth(token).headers } });
     expectStatus(r, [200, 422]);
-    assert(r.data.subAnalyses.pest.operationalState === 'MODEL_UNAVAILABLE');
+    const s = r.data.subAnalyses;
+    assert(s && s.disease && s.pest && s.weed, 'missing sub-analyses');
+    assert(['ANALYSIS_COMPLETE', 'LOW_CONFIDENCE', 'UNSUPPORTED_INPUT', 'MODEL_UNAVAILABLE'].includes(s.pest.operationalState), s.pest.operationalState);
   });
 
   // ---------------- market + profit

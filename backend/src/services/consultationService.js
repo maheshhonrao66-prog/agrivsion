@@ -312,7 +312,7 @@ class ConsultationService {
         } else {
           lines.push(L('No disease was detected on this leaf. Keep scouting regularly.', 'इस पत्ती पर कोई रोग नहीं मिला। नियमित निगरानी जारी रखें।', 'या पानावर रोग आढळला नाही. नियमित पाहणी सुरू ठेवा.'));
         }
-        lines.push(`\n_${L('Pest identification from photos is not available yet.', 'फोटो से कीट पहचान अभी उपलब्ध नहीं है।', 'फोटोवरून कीड ओळख अद्याप उपलब्ध नाही.')}_`);
+        lines.push(`\n_${L('To identify an insect, upload a close-up of it on the Pest Identification page.', 'कीट पहचानने के लिए उसकी नज़दीकी फोटो कीट पहचान पेज पर अपलोड करें।', 'कीड ओळखण्यासाठी तिचा जवळून काढलेला फोटो कीड ओळख पानावर अपलोड करा.')}_`);
         responseText = lines.join('\n');
         evidenceData = scan.evidence || null;
       } else {
@@ -628,9 +628,9 @@ class ConsultationService {
         evidenceData = { source: pest.source || 'IPM knowledge base' };
       } else {
         responseText = `🐛 ${L(
-          'Which pest are you seeing? Name it (aphid, whitefly, thrips, fall armyworm, fruit/shoot borer) or describe the insect and the damage. Automatic pest identification from photos is not available yet; your local KVK can confirm from a sample.',
-          'कौन सा कीट दिख रहा है? नाम बताएं (माहू, सफेद मक्खी, थ्रिप्स, फॉल आर्मीवर्म, फल/तना छेदक) या कीट और नुकसान का वर्णन करें। फोटो से स्वचालित कीट पहचान अभी उपलब्ध नहीं है; नमूने से स्थानीय KVK पुष्टि कर सकता है।',
-          'कोणती कीड दिसत आहे? नाव सांगा (मावा, पांढरी माशी, फुलकिडे, लष्करी अळी, फळ/शेंडा पोखरणारी अळी) किंवा कीड व नुकसानाचे वर्णन करा. फोटोवरून आपोआप कीड ओळख अद्याप उपलब्ध नाही; नमुन्यावरून जवळचे KVK खात्री करू शकते.'
+          'Which pest are you seeing? Name it (aphid, whitefly, thrips, fall armyworm, fruit/shoot borer) or describe the insect and the damage. You can also upload a close-up photo of the insect on the Pest Identification page; your local KVK can confirm from a sample.',
+          'कौन सा कीट दिख रहा है? नाम बताएं (माहू, सफेद मक्खी, थ्रिप्स, फॉल आर्मीवर्म, फल/तना छेदक) या कीट और नुकसान का वर्णन करें। आप कीट पहचान पेज पर कीट की नज़दीकी फोटो भी अपलोड कर सकते हैं; नमूने से स्थानीय KVK पुष्टि कर सकता है।',
+          'कोणती कीड दिसत आहे? नाव सांगा (मावा, पांढरी माशी, फुलकिडे, लष्करी अळी, फळ/शेंडा पोखरणारी अळी) किंवा कीड व नुकसानाचे वर्णन करा. कीड ओळख पानावर किडीचा जवळून काढलेला फोटोही अपलोड करू शकता; नमुन्यावरून जवळचे KVK खात्री करू शकते.'
         )}`;
       }
       followUpSuggestions = activeLang === 'mr'

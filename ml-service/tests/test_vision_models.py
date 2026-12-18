@@ -108,12 +108,31 @@ class TestDiseaseDetector:
 
 
 class TestPestDetector:
-    def test_pest_detection_reports_unavailable(self):
-        # No trained pest model ships with the service: it must say so instead of inventing detections.
+    def test_pest_detection_contract(self):
         res = pest_detector_service.detect(create_pest_leaf())
-        assert res["status"] == "MODEL_UNAVAILABLE"
-        assert "detections" not in res
-        assert "error" in res
+        assert "detections" not in res and "pest_count" not in res
+        if not pest_detector_service.is_ready:
+            assert res["status"] == "MODEL_UNAVAILABLE"
+            return
+        # A synthetic drawing is not a real field photo; the out-of-domain gate may decline it.
+        assert res["status"] in ("ANALYSIS_COMPLETE", "LOW_CONFIDENCE", "UNSUPPORTED_INPUT")
+
+    @pytest.mark.parametrize("fixture,group", [("ip102_aphid.jpg", "Aphid"), ("ip102_red_spider_mite.jpg", "Mite")])
+    def test_real_pest_photos_are_identified(self, fixture, group):
+        if not pest_detector_service.is_ready:
+            pytest.skip("pest model not installed")
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", fixture)
+        with open(path, "rb") as f:
+            res = pest_detector_service.detect(f.read())
+        assert res["status"] == "ANALYSIS_COMPLETE" and res["pest_detected"] is True
+        assert res["pest_group"] == group
+        assert res["guidance"]["etl_threshold"]
+        assert res["can_count_insects"] is False
+
+    def test_blank_image_rejected(self):
+        res = pest_detector_service.detect(create_non_leaf_image())
+        if pest_detector_service.is_ready:
+            assert res["status"] == "UNSUPPORTED_INPUT"
 
 
 class TestVegetationCover:
@@ -152,7 +171,7 @@ class TestFastAPIVisionEndpoints:
             files={"file": ("pest.jpg", create_pest_leaf(), "image/jpeg")}
         )
         assert response.status_code == 200
-        assert response.json()["status"] == "MODEL_UNAVAILABLE"
+        assert response.json()["status"] in ("MODEL_UNAVAILABLE", "ANALYSIS_COMPLETE", "LOW_CONFIDENCE", "UNSUPPORTED_INPUT")
 
     def test_weed_api_endpoint(self):
         response = client.post(

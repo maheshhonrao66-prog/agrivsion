@@ -93,7 +93,9 @@ const scanDisease = imageHandler('disease', (req) => aiOrchestrator.detectDiseas
   farmId: req.farm?.id, userId: req.user.id, cropCycleId: req.cropCycle?.id, imageFile: req.file,
 }));
 
-const scanPest = imageHandler('pest', (req) => aiOrchestrator.detectPest({ imageFile: req.file }));
+const scanPest = imageHandler('pest', (req) => aiOrchestrator.detectPest({
+  farmId: req.farm?.id, userId: req.user.id, cropCycleId: req.cropCycle?.id, imageFile: req.file,
+}));
 
 const scanWeed = imageHandler('weed', (req) => aiOrchestrator.detectWeed({
   farmId: req.farm?.id, userId: req.user.id, cropCycleId: req.cropCycle?.id, imageFile: req.file,

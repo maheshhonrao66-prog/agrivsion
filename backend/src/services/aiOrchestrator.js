@@ -251,25 +251,71 @@ class AiOrchestrator {
   }
 
   // ---------------------------------------------------------------- pest
-  async detectPest({ imageFile }) {
+  async detectPest({ farmId, userId, cropCycleId, imageFile, persist = true }) {
     if (!imageFile) {
       return { status: 'insufficient_data', operationalState: 'INSUFFICIENT_DATA', message: 'An image is required.' };
     }
     const mlResult = await ml.postImage('/api/v1/pest/detect', imageFile);
+    const scouting = [
+      'Scout 10-20 plants across the field in a W pattern, checking leaf undersides and growing tips.',
+      'Contact your local Krishi Vigyan Kendra (KVK) or the Kisan Call Centre (1800-180-1551) with the photo.',
+    ];
     if (mlResult.status !== 'ANALYSIS_COMPLETE') {
       return {
         ...failure(mlResult, 'Pest identification is not available.'),
-        guidance: [
-          'No trained pest-identification model is installed, so the photo cannot be analysed automatically.',
-          'Scout 10-20 plants across the field and compare with your state agricultural university pest guides.',
-          'Contact your local Krishi Vigyan Kendra (KVK) or the Kisan Call Centre (1800-180-1551) with the photo.',
-        ],
+        ...(mlResult.group_candidates ? { group_candidates: mlResult.group_candidates } : {}),
+        ...(mlResult.model_metrics ? { model_metrics: mlResult.model_metrics } : {}),
+        guidance: mlResult.status === 'LOW_CONFIDENCE'
+          ? ['Take a sharp close-up of a single insect in daylight, filling most of the frame.', ...scouting]
+          : scouting,
       };
     }
-    // A trained pest model is not shipped; if one is installed later its output is passed through unchanged.
-    return { ...mlResult, status: 'success', operationalState: 'ANALYSIS_COMPLETE' };
-  }
 
+    const evidence = {
+      module: 'pest_identification',
+      modelVersion: mlResult.modelVersion,
+      modelArchitecture: mlResult.modelArchitecture,
+      metrics: mlResult.model_metrics,
+      limitations: mlResult.model_limitations,
+      confidenceScore: mlResult.group_confidence ?? null,
+      freshnessTimestamp: new Date().toISOString(),
+    };
+    const result = {
+      pest_detected: mlResult.pest_detected,
+      pest_group: mlResult.pest_group || null,
+      group_confidence: mlResult.group_confidence ?? null,
+      likely_species: mlResult.likely_species || null,
+      top_candidates: mlResult.top_candidates,
+      group_candidates: mlResult.group_candidates,
+      no_insect_probability: mlResult.no_insect_probability,
+      guidance: mlResult.guidance || null,
+      chemical_note: mlResult.chemical_note || null,
+      next_steps: mlResult.next_steps || null,
+      message: mlResult.message || null,
+      can_count_insects: false,
+      model_metrics: mlResult.model_metrics,
+      model_limitations: mlResult.model_limitations,
+    };
+
+    let scanId = null;
+    if (persist && farmId && result.pest_detected) {
+      scanId = `pscan-${uuidv4()}`;
+      await db.query(
+        `INSERT INTO pest_scans (id, farm_id, crop_cycle_id, image_url, detected_pests_json, pest_count, dominant_pest,
+           severity, ipm_measures_json, model_version, confidence, likely_species)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [scanId, farmId, cropCycleId || null, imageFile.url || '', JSON.stringify(result.top_candidates || []), 0,
+          result.pest_group, null, JSON.stringify(result.guidance || {}), mlResult.modelVersion || null,
+          result.group_confidence, result.likely_species]
+      ).catch((e) => { scanId = null; console.warn('[AiOrchestrator] Could not record pest scan:', e.message); });
+    }
+    if (persist && farmId) {
+      await this.logPrediction(userId, farmId, 'pest', { filename: imageFile.originalname, image_url: imageFile.url },
+        { pest_detected: result.pest_detected, pest_group: result.pest_group, likely_species: result.likely_species, top_candidates: result.top_candidates },
+        result.group_confidence, evidence, 'mv-pest-v1');
+    }
+    return { status: 'success', operationalState: 'ANALYSIS_COMPLETE', scanId, image_url: imageFile.url, ...result, evidence };
+  }
   // ---------------------------------------------------------------- vegetation cover (weed page)
   async detectWeed({ farmId, userId, cropCycleId, imageFile, persist = true }) {
     if (!imageFile) {
@@ -514,15 +560,17 @@ class AiOrchestrator {
   // ---------------------------------------------------------------- universal scan
   /**
    * One image -> leaf disease classification + vegetation cover estimate.
-   * Pest identification is reported as unavailable (no trained model).
+   * Pest identification runs on the same image when the pest model is installed.
    * The image is analysed once per model and persisted once.
    */
   async universalCropScan({ farmId, userId, cropCycleId, imageFile }) {
     const timestamp = new Date().toISOString();
-    const [disease, cover] = await Promise.all([
+    const [disease, cover, pest] = await Promise.all([
       this.detectDisease({ farmId, userId, cropCycleId, imageFile, persist: true }),
       this.detectWeed({ farmId, userId, cropCycleId, imageFile, persist: false }),
+      this.detectPest({ farmId, userId, cropCycleId, imageFile, persist: false }),
     ]);
+    const pestFound = pest.status === 'success' && pest.pest_detected === true;
 
     const subAnalyses = {
       disease: {
@@ -536,12 +584,16 @@ class AiOrchestrator {
           : disease.message,
       },
       pest: {
-        name: 'Pest identification',
-        status: 'service_unavailable',
-        operationalState: 'MODEL_UNAVAILABLE',
+        name: 'Insect pest identification',
+        status: pest.status,
+        operationalState: pest.operationalState,
         timestamp,
-        data: null,
-        message: 'No trained pest-identification model is installed.',
+        data: pest.status === 'success' ? pest : null,
+        message: pest.status === 'success'
+          ? (pestFound
+            ? `Likely ${pest.pest_group}${pest.likely_species ? ` (${pest.likely_species})` : ''}, ${Math.round(pest.group_confidence * 100)}% confidence`
+            : 'No insect recognised in the photo')
+          : pest.message,
       },
       weed: {
         name: 'Vegetation cover estimate (heuristic)',
@@ -562,7 +614,11 @@ class AiOrchestrator {
       };
     }
 
-    if (disease.status === 'success') {
+    // The leaf-disease model is trained on leaf photos only; when the pest model confidently
+    // sees an insect and is more confident than the disease model, the photo is an insect photo.
+    const pestIsPrimary = pestFound && (disease.status !== 'success' || pest.group_confidence >= disease.confidence);
+
+    if (disease.status === 'success' && !pestIsPrimary) {
       const healthy = disease.is_healthy;
       const severity = disease.severity_level;
       return {
@@ -582,9 +638,10 @@ class AiOrchestrator {
         detections: [],
         subAnalyses,
         partialSuccess: true,
-        partialNotes: ['Pest identification is not available.'],
+        partialNotes: pest.status === 'success' ? [] : [`Pest identification: ${pest.message}`],
         hasDisease: !healthy,
-        hasPests: false,
+        hasPests: pestFound,
+        pest: pestFound ? { group: pest.pest_group, likely_species: pest.likely_species, confidence: pest.group_confidence, guidance: pest.guidance } : null,
         hasWeeds: false,
         recommendedAction: {
           cultural: disease.cultural_controls,
@@ -595,6 +652,43 @@ class AiOrchestrator {
         topCandidates: disease.top_candidates,
         evidence: disease.evidence,
         scanId: disease.scanId,
+        imageUrl: imageFile.url,
+      };
+    }
+
+    // The photo shows an identified insect: report the pest as the main result.
+    if (pestFound) {
+      const g = pest.guidance || {};
+      return {
+        status: 'success',
+        operationalState: 'ANALYSIS_COMPLETE',
+        timestamp,
+        scanType: 'pest',
+        statusBadge: 'monitor',
+        title: pest.likely_species ? `Insect pest: ${pest.pest_group} (${pest.likely_species})` : `Insect pest: ${pest.pest_group}`,
+        severity: null,
+        confidencePct: Math.round(pest.group_confidence * 100),
+        plainExplanation: `Identified as ${pest.pest_group} with ${Math.round(pest.group_confidence * 100)}% model confidence. `
+          + 'The model cannot count insects: check 10-20 plants and compare with the economic threshold before any spray.',
+        importantFactors: Object.values(subAnalyses).map((s) => `${s.name}: ${s.message}`),
+        detections: [],
+        subAnalyses,
+        partialSuccess: true,
+        partialNotes: disease.status === 'success'
+          ? [`The leaf-disease model also ran (${disease.common_name}, ${Math.round(disease.confidence * 100)}%), but it is less reliable on insect photos.`]
+          : [],
+        hasDisease: false,
+        hasPests: true,
+        hasWeeds: false,
+        pest: { group: pest.pest_group, likely_species: pest.likely_species, confidence: pest.group_confidence, guidance: pest.guidance },
+        recommendedAction: {
+          cultural: g.organic_treatment ? [g.organic_treatment] : [],
+          biological: [],
+          chemical: g.chemical_treatment ? [g.chemical_treatment] : [],
+          safetyNote: pest.chemical_note,
+        },
+        topCandidates: pest.top_candidates,
+        evidence: pest.evidence,
         imageUrl: imageFile.url,
       };
     }

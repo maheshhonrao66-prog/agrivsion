@@ -49,6 +49,7 @@ router.put('/:farmId/crop-cycles/:cycleId', authenticateToken, ownFarm, cycleAli
 
 router.post('/:farmId/fertilizers', authenticateToken, ownFarm, validateRequest(fertilizerApplicationSchema), farmController.addFertilizerApplication);
 router.get('/:farmId/fertilizers', authenticateToken, ownFarm, farmController.getFertilizerApplications);
+router.get('/:farmId/pest-scans', authenticateToken, ownFarm, farmController.getPestScans);
 
 router.get('/:farmId/tasks', authenticateToken, ownFarm, taskController.getTasks);
 router.post('/:farmId/tasks', authenticateToken, ownFarm, validateRequest(taskSchema), taskController.createTask);

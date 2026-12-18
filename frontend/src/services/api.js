@@ -111,6 +111,7 @@ export const aiService = {
   adviseFertilizer: (params) => api.post('/ai/fertilizer-advisor', params),
   scanDisease: (formData) => api.post('/ai/disease-scan', formData),
   scanPest: (formData) => api.post('/ai/pest-scan', formData),
+  getPestScans: (farmId) => api.get(`/farms/${farmId}/pest-scans`),
   scanWeed: (formData) => api.post('/ai/weed-scan', formData),
   universalScan: (formData) => api.post('/ai/universal-scan', formData),
   predictYield: (params) => api.post('/ai/yield-prediction', params),
