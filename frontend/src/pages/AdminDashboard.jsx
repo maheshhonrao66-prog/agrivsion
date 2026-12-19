@@ -25,7 +25,7 @@ export default function AdminDashboard() {
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-12">
       {/* Header */}
-      <div className="bg-white rounded-xl border border-slate-200/90 p-5 sm:p-6 shadow-sm">
+      <div className="page-hero">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
@@ -142,7 +142,7 @@ export default function AdminDashboard() {
           </div>
 
           {/* 3. Official Model Governance & Registry Table */}
-          <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <Layers className="w-4 h-4 text-purple-700" />
@@ -212,7 +212,7 @@ export default function AdminDashboard() {
           </div>
 
           {/* 4. Real-Time Inference Audit Log */}
-          <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <FileText className="w-4 h-4 text-blue-700" />

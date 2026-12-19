@@ -69,7 +69,7 @@ export default function HarvestPrediction() {
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
-      <div className="bg-white rounded-xl border border-slate-200/90 p-5 sm:p-6 shadow-sm">
+      <div className="page-hero">
         <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
           Growing Degree Days
         </span>
@@ -82,7 +82,7 @@ export default function HarvestPrediction() {
 
       {errorMsg && <ErrorAlert message={errorMsg} onRetry={() => setErrorMsg('')} />}
 
-      <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-6">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6">
         <form onSubmit={handlePredict} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -142,7 +142,7 @@ export default function HarvestPrediction() {
           </div>
 
           {Array.isArray(result.field_recommendations) && result.field_recommendations.length > 0 && (
-            <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-5">
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-5">
               <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2">Field notes</h2>
               <ul className="list-disc pl-5 space-y-1 text-xs text-slate-700">
                 {result.field_recommendations.map((n, i) => <li key={i}>{n}</li>)}

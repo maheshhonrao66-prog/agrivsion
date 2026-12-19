@@ -43,7 +43,7 @@ export default function WeedDetection() {
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
-      <div className="bg-white rounded-xl border border-slate-200/90 p-5 sm:p-6 shadow-sm">
+      <div className="page-hero">
         <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
           Crop health
         </span>
@@ -56,7 +56,7 @@ export default function WeedDetection() {
 
       {errorMsg && <ErrorAlert message={errorMsg} onRetry={() => setErrorMsg('')} />}
 
-      <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-6 space-y-4">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-4">
         <ImageUploader
           selectedFile={selectedFile}
           previewUrl={previewUrl}
@@ -84,7 +84,7 @@ export default function WeedDetection() {
           </div>
 
           {gridSize > 0 && (
-            <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-5">
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-5">
               <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-3">Cover by zone (%)</h2>
               <div className="grid gap-1 max-w-sm" style={{ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))` }}>
                 {cells.map((c) => (
@@ -99,7 +99,7 @@ export default function WeedDetection() {
           )}
 
           {Array.isArray(result.general_guidance) && result.general_guidance.length > 0 && (
-            <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-5">
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-5">
               <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2">General weed management guidance</h2>
               <ul className="list-disc pl-5 space-y-1 text-xs text-slate-700">
                 {result.general_guidance.map((g, i) => <li key={i}>{g}</li>)}

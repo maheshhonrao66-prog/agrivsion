@@ -106,7 +106,7 @@ export default function PestDetection() {
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto pb-12">
-      <div className="bg-white rounded-xl border border-slate-200/90 p-5 sm:p-6 shadow-sm">
+      <div className="page-hero">
         <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
           Crop health
         </span>
@@ -129,7 +129,7 @@ export default function PestDetection() {
       )}
 
       {modelAvailable && (
-        <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-6 space-y-4">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-4">
           {errorMsg && <ErrorAlert message={errorMsg} onRetry={() => setErrorMsg('')} />}
           <ImageUploader
             selectedFile={selectedFile}
@@ -252,7 +252,7 @@ export default function PestDetection() {
       )}
 
       {selectedFarmId && pastScans.length > 0 && (
-        <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-6 space-y-3">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-3">
           <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Recent pest identifications on this farm</h2>
           <div className="divide-y divide-slate-100 text-xs">
             {pastScans.map((s) => (
@@ -271,7 +271,7 @@ export default function PestDetection() {
         </div>
       )}
 
-      <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-6 space-y-3">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-3">
         <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Field scouting checklist</h2>
         <ol className="list-decimal pl-5 space-y-1.5 text-xs text-slate-700">
           {SCOUTING_STEPS.map((s) => <li key={s}>{s}</li>)}

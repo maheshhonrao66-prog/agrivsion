@@ -209,7 +209,7 @@ export default function MyFarms() {
       )}
 
       {/* 1. Farmer Profile Summary Card */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-sm transition-colors">
+      <div className="page-hero">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start sm:items-center gap-4">
             <div className="w-14 h-14 rounded-2xl bg-emerald-700 dark:bg-emerald-600 text-white flex items-center justify-center font-black text-xl shadow-sm shrink-0">
@@ -279,7 +279,7 @@ export default function MyFarms() {
       </div>
 
       {/* 2. Farm Holdings & Selection Header */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-sm transition-colors">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm transition-colors">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
@@ -350,7 +350,7 @@ export default function MyFarms() {
       </div>
 
       {/* 3. Tabs: Farm Assets | Soil Health Card | Crop Cycles */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden transition-colors">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden transition-colors">
         <div className="flex border-b border-slate-200 dark:border-slate-800 text-xs font-semibold px-4 pt-2 gap-2 bg-slate-50/50 dark:bg-slate-800/50">
           {[
             { id: 'overview', label: 'Farm Assets & Infrastructure' },

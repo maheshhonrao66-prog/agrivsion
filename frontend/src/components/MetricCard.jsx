@@ -39,17 +39,17 @@ export default function MetricCard({
 
   return (
     <div
-      className={`bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm hover:border-slate-300 dark:hover:border-slate-700 transition-all ${className}`}
+      className={`group bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-card hover:shadow-lift hover:-translate-y-0.5 hover:border-forest-200 dark:hover:border-forest-900 transition-all duration-200 ${className}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
-          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block truncate">
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-[0.08em] block truncate">
             {title}
           </span>
 
           {isAwaiting ? (
             <div className="mt-2.5">
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-800/50 px-2.5 py-1 rounded-md border border-slate-200/60 dark:border-slate-700/60">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-800/50 px-2.5 py-1 rounded-lg border border-slate-200/60 dark:border-slate-700/60">
                 <span className="w-1.5 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600 animate-pulse" />
                 <span>{awaitingText}</span>
               </span>
@@ -65,7 +65,7 @@ export default function MetricCard({
             </div>
           ) : (
             <div className="mt-1.5 flex items-baseline gap-1.5 flex-wrap">
-              <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+              <span className="font-display text-[26px] leading-none font-extrabold tracking-tight text-slate-900 dark:text-white">
                 {value ?? '—'}
               </span>
               {unit && (
@@ -77,11 +77,11 @@ export default function MetricCard({
 
         {Icon && (
           <div
-            className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${
+            className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${
               iconColors[status] || iconColors.neutral
             }`}
           >
-            <Icon className="w-4 h-4" />
+            <Icon className="w-[18px] h-[18px]" />
           </div>
         )}
       </div>

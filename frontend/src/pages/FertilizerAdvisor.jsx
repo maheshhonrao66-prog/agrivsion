@@ -91,7 +91,7 @@ export default function FertilizerAdvisor() {
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
       {/* Header */}
-      <div className="bg-white rounded-xl border border-slate-200/90 p-5 sm:p-6 shadow-sm">
+      <div className="page-hero">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -119,7 +119,7 @@ export default function FertilizerAdvisor() {
       {errorMsg && <ErrorAlert message={errorMsg} onRetry={() => setErrorMsg('')} />}
 
       {/* Input Parameters Form */}
-      <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-6 space-y-5">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-5">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
             Field Specifications & Measured Soil Fertility
@@ -285,7 +285,7 @@ export default function FertilizerAdvisor() {
         <div className="space-y-6">
           <ResultNotes warnings={[...(result.warnings || []), result.rule_note].filter(Boolean)} />
           {/* Commercial 50-kg Bags Cards */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
@@ -347,7 +347,7 @@ export default function FertilizerAdvisor() {
           </div>
 
           {/* Measured Soil Values vs Target Demands */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-4">
             <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider pb-3 border-b border-slate-100">
               Calculated Elemental Nutrient Demand
             </h3>
@@ -380,7 +380,7 @@ export default function FertilizerAdvisor() {
           </div>
 
           {/* Split Application & Stage Guidance */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-4">
             <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider pb-3 border-b border-slate-100 flex items-center justify-between">
               <span>Scientific Split Application & Timing Protocol</span>
               <span className="text-xs font-normal text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
@@ -406,7 +406,7 @@ export default function FertilizerAdvisor() {
           {(result?.fertilizer_recommendation?.micronutrients?.length > 0 || result?.fertilizer_recommendation?.recommended_biofertilizers?.length > 0) && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {result?.fertilizer_recommendation?.micronutrients?.length > 0 && (
-                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-5 space-y-3">
                   <div className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
                     <span>🔬 Secondary & Micronutrients</span>
                   </div>
@@ -419,7 +419,7 @@ export default function FertilizerAdvisor() {
               )}
 
               {result?.fertilizer_recommendation?.recommended_biofertilizers?.length > 0 && (
-                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-5 space-y-3">
                   <div className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
                     <span>🌱 Biofertilizers</span>
                   </div>

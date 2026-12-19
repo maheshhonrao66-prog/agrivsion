@@ -39,8 +39,8 @@ export default function VoiceButton({
         isRecording
           ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30 animate-pulse'
           : isSpeaking
-          ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
-          : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-xs'
+          ? 'bg-forest-600 text-white shadow-md shadow-forest-600/30'
+          : 'text-slate-500 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-800 hover:text-forest-700 dark:hover:text-forest-300'
       } ${sizeClasses[size] || sizeClasses.md} ${className}`}
       title={isRecording ? 'Stop voice recording' : 'Speak your question (EN / HI / MR)'}
       aria-label={label}
@@ -55,7 +55,7 @@ export default function VoiceButton({
       ) : isSpeaking ? (
         <Volume2 className="w-4 h-4 animate-bounce" />
       ) : (
-        <Mic className="w-4 h-4 text-emerald-700" />
+        <Mic className="w-[18px] h-[18px]" />
       )}
 
       {showLabel && (

@@ -21,7 +21,7 @@ export default function AnalysisProgress({
 
   return (
     <div
-      className={`p-6 bg-white rounded-xl border border-slate-200/80 shadow-sm max-w-lg mx-auto space-y-4 ${className}`}
+      className={`p-6 bg-white rounded-2xl border border-slate-200/80 shadow-card max-w-lg mx-auto space-y-4 ${className}`}
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">

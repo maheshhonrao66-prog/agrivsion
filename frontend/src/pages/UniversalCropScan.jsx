@@ -69,7 +69,7 @@ export default function UniversalCropScan() {
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
       {/* Header */}
-      <div className="bg-white rounded-xl border border-slate-200/90 p-5 sm:p-6 shadow-sm">
+      <div className="page-hero">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -114,7 +114,7 @@ export default function UniversalCropScan() {
       {errorMsg && <ErrorAlert message={errorMsg} onRetry={() => setErrorMsg('')} />}
 
       {/* Image Upload / Capture Panel */}
-      <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-6 space-y-4">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-4">
         <ImageUploader
           selectedFile={selectedFile}
           previewUrl={previewUrl}
@@ -201,7 +201,7 @@ export default function UniversalCropScan() {
           )}
 
           {/* Top Primary Result Card */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-xl font-bold">
@@ -327,7 +327,7 @@ export default function UniversalCropScan() {
 
           {/* Actionable Treatment Protocol (Cultural, Biological, Chemical) */}
           {result.recommendedAction && (result.hasDisease || result.hasPests) && ((result.recommendedAction.cultural || []).length + (result.recommendedAction.biological || []).length + (result.recommendedAction.chemical || []).length) > 0 && (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 flex-wrap gap-2">
                 <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-emerald-700" />

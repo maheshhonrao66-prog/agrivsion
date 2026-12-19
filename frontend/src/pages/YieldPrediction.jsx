@@ -77,7 +77,7 @@ export default function YieldPrediction() {
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
-      <div className="bg-white rounded-xl border border-slate-200/90 p-5 sm:p-6 shadow-sm">
+      <div className="page-hero">
         <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
           Production Intelligence
         </span>
@@ -90,7 +90,7 @@ export default function YieldPrediction() {
 
       {errorMsg && <ErrorAlert message={errorMsg} onRetry={() => setErrorMsg('')} />}
 
-      <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-6 space-y-4">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-4">
         <form onSubmit={handlePredict} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>

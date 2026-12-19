@@ -2,52 +2,298 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+/* ------------------------------------------------------------------ */
+/* Base                                                                */
+/* ------------------------------------------------------------------ */
+@layer base {
+  :root {
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    color-scheme: light;
+  }
+
+  .dark {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-cream text-slate-900 transition-colors duration-200;
+  }
+
+  .dark body {
+    @apply bg-slate-950 text-slate-100;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: 'Manrope', 'Inter', system-ui, sans-serif;
+    letter-spacing: -0.015em;
+  }
+
+  /* Consistent, visible keyboard focus everywhere */
+  :focus-visible {
+    outline: 2px solid theme('colors.forest.500');
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+  select,
+  textarea {
+    @apply transition-[border-color,box-shadow] duration-150;
+  }
+
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):focus,
+  select:focus,
+  textarea:focus {
+    outline: none;
+    border-color: theme('colors.forest.500');
+    box-shadow: 0 0 0 3px rgb(61 133 96 / 0.18);
+  }
+
+  input[type='checkbox'],
+  input[type='radio'],
+  input[type='range'] {
+    accent-color: theme('colors.forest.600');
+  }
+
+  ::selection {
+    background: theme('colors.forest.200');
+    color: theme('colors.forest.950');
+  }
 }
 
-body {
-  @apply bg-slate-50 text-slate-900 transition-colors duration-150;
+/* ------------------------------------------------------------------ */
+/* Components                                                          */
+/* ------------------------------------------------------------------ */
+@layer components {
+  /* Page header used at the top of every module */
+  .page-hero {
+    @apply relative overflow-hidden rounded-2xl border p-5 sm:p-7 animate-fade-up;
+    border-color: theme('colors.forest.100');
+    background:
+      radial-gradient(120% 140% at 100% 0%, rgb(187 219 199 / 0.55) 0%, transparent 55%),
+      linear-gradient(135deg, #ffffff 0%, theme('colors.sage.50') 100%);
+    box-shadow: 0 1px 2px rgb(24 58 43 / 0.05), 0 8px 24px -12px rgb(24 58 43 / 0.15);
+  }
+
+  /* Decorative leaf veins in the corner */
+  .page-hero::after {
+    content: '';
+    position: absolute;
+    right: -40px;
+    top: -40px;
+    width: 220px;
+    height: 220px;
+    pointer-events: none;
+    opacity: 0.5;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200' fill='none' stroke='%238ec1a3' stroke-width='1.4'%3E%3Cpath d='M40 170C40 90 90 40 170 30c-10 80-60 130-130 140Z'/%3E%3Cpath d='M40 170 150 50M70 137l-4-38M95 110l-2-40M120 82l-1-30M70 137l38 2M95 110l40 0M120 82l32-2'/%3E%3C/svg%3E")
+      no-repeat center / contain;
+  }
+
+  .page-hero > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .page-hero h1 {
+    @apply text-slate-900 font-extrabold sm:text-[28px] sm:leading-tight;
+  }
+
+  .page-hero h1 + p,
+  .page-hero h1 ~ p {
+    @apply text-[13px] sm:text-sm leading-relaxed text-slate-600 max-w-3xl mt-1.5;
+  }
+
+  .dark .page-hero {
+    border-color: theme('colors.forest.900');
+    background:
+      radial-gradient(120% 140% at 100% 0%, rgb(34 86 61 / 0.45) 0%, transparent 55%),
+      linear-gradient(135deg, theme('colors.slate.900') 0%, theme('colors.forest.950') 100%);
+    box-shadow: none;
+  }
+
+  .dark .page-hero::after {
+    opacity: 0.18;
+  }
+
+  .dark .page-hero h1 {
+    @apply text-white;
+  }
+
+  .dark .page-hero p {
+    @apply text-slate-300;
+  }
+
+  /* General-purpose surfaces for new code */
+  .surface {
+    @apply rounded-2xl border border-slate-200/80 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-forest-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-forest-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 dark:disabled:bg-slate-700;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800;
+  }
+
+  .field-input {
+    @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-white;
+  }
+
+  .field-label {
+    @apply mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300;
+  }
+
+  .skeleton {
+    @apply rounded-lg animate-shimmer;
+    background: linear-gradient(90deg, theme('colors.slate.100') 0%, theme('colors.slate.200') 40%, theme('colors.slate.100') 80%);
+    background-size: 800px 100%;
+  }
+
+  .dark .skeleton {
+    background: linear-gradient(90deg, theme('colors.slate.800') 0%, theme('colors.slate.700') 40%, theme('colors.slate.800') 80%);
+    background-size: 800px 100%;
+  }
+
+  /* Sidebar navigation links (dark forest rail) */
+  .nav-link {
+    @apply relative flex items-center gap-3 rounded-xl px-3 py-2 text-[13px] font-medium text-forest-100/75 transition-colors hover:bg-white/[0.06] hover:text-white;
+  }
+
+  .nav-link-active {
+    @apply bg-white/[0.1] text-white;
+  }
+
+  .nav-link-active::before {
+    content: '';
+    @apply absolute -left-3 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-forest-300;
+  }
 }
 
-.dark body {
-  @apply bg-slate-950 text-slate-100;
-}
-
-/* Custom scrollbars */
+/* ------------------------------------------------------------------ */
+/* Scrollbars                                                          */
+/* ------------------------------------------------------------------ */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
+  background: #c5d0c8;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #94a399;
+  background-clip: content-box;
 }
-
 .dark ::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: #3c4a41;
+  background-clip: content-box;
 }
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #4f5f55;
+  background-clip: content-box;
+}
+
+.scrollbar-dark::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.12);
+  background-clip: content-box;
 }
 
 /* Glass effect utilities */
 .glass-panel {
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(226, 232, 240, 0.8);
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(223, 230, 225, 0.9);
 }
 
 .dark .glass-panel {
-  background: rgba(15, 23, 42, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(51, 65, 85, 0.8);
+  background: rgba(13, 19, 15, 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(39, 50, 43, 0.9);
+}
+
+/* ------------------------------------------------------------------ */
+/* Dark-mode compatibility layer                                       */
+/*                                                                     */
+/* Several module pages were written with light-only classes. In dark  */
+/* mode, map those light surfaces, text and borders to dark            */
+/* equivalents, but only on elements that do not declare their own     */
+/* dark: variant for that property.                                    */
+/* ------------------------------------------------------------------ */
+
+/* Surfaces */
+.dark :is(.bg-white, .bg-white\/70, .bg-white\/80, .bg-white\/90, .bg-white\/95):not([class*='dark:bg-']) {
+  background-color: rgb(24 32 27 / 1); /* slate-900 */
+}
+.dark :is(.bg-slate-50, .bg-slate-50\/40, .bg-slate-50\/50, .bg-slate-50\/60, .bg-slate-50\/70, .bg-slate-50\/80):not([class*='dark:bg-']) {
+  background-color: rgb(39 50 43 / 0.5);
+}
+.dark .bg-slate-100:not([class*='dark:bg-']) { background-color: rgb(39 50 43 / 0.9); }
+.dark .bg-slate-200:not([class*='dark:bg-']) { background-color: rgb(60 74 65 / 1); }
+.dark :is(.bg-emerald-50, .bg-emerald-50\/20, .bg-emerald-50\/40, .bg-emerald-50\/50, .bg-emerald-50\/60, .bg-emerald-50\/70, .bg-emerald-50\/80):not([class*='dark:bg-']) {
+  background-color: rgb(24 58 43 / 0.45);
+}
+.dark :is(.bg-emerald-100, .bg-emerald-100\/80):not([class*='dark:bg-']) { background-color: rgb(29 69 50 / 0.7); }
+.dark :is(.bg-amber-50, .bg-amber-50\/40, .bg-amber-50\/60, .bg-amber-50\/70, .bg-amber-50\/80):not([class*='dark:bg-']) { background-color: rgb(120 53 15 / 0.2); }
+.dark .bg-amber-100:not([class*='dark:bg-']) { background-color: rgb(120 53 15 / 0.35); }
+.dark :is(.bg-rose-50, .bg-rose-50\/60, .bg-rose-50\/80):not([class*='dark:bg-']) { background-color: rgb(136 19 55 / 0.2); }
+.dark .bg-rose-100:not([class*='dark:bg-']) { background-color: rgb(136 19 55 / 0.35); }
+.dark :is(.bg-sky-50, .bg-sky-50\/80, .bg-sky-100\/70):not([class*='dark:bg-']) { background-color: rgb(12 74 110 / 0.22); }
+.dark :is(.bg-purple-50, .bg-blue-50):not([class*='dark:bg-']) { background-color: rgb(59 7 100 / 0.2); }
+
+/* Text */
+.dark :is(.text-slate-900, .text-slate-950):not([class*='dark:text-']) { color: rgb(246 248 246); }
+.dark .text-slate-800:not([class*='dark:text-']) { color: rgb(238 242 239); }
+.dark .text-slate-700:not([class*='dark:text-']) { color: rgb(223 230 225); }
+.dark .text-slate-600:not([class*='dark:text-']) { color: rgb(197 208 200); }
+.dark .text-slate-500:not([class*='dark:text-']) { color: rgb(148 163 153); }
+.dark .text-slate-400:not([class*='dark:text-']) { color: rgb(104 122 110); }
+.dark .text-emerald-600:not([class*='dark:text-']) { color: theme('colors.forest.400'); }
+.dark .text-emerald-700:not([class*='dark:text-']) { color: theme('colors.forest.300'); }
+.dark :is(.text-emerald-800, .text-emerald-800\/80, .text-emerald-900, .text-emerald-950):not([class*='dark:text-']) { color: theme('colors.forest.200'); }
+.dark :is(.text-amber-700, .text-amber-600):not([class*='dark:text-']) { color: rgb(252 211 77); }
+.dark :is(.text-amber-800, .text-amber-900, .text-amber-900\/80, .text-amber-950):not([class*='dark:text-']) { color: rgb(253 230 138); }
+.dark :is(.text-rose-600, .text-rose-700):not([class*='dark:text-']) { color: rgb(253 164 175); }
+.dark :is(.text-rose-800, .text-rose-950):not([class*='dark:text-']) { color: rgb(254 205 211); }
+.dark :is(.text-sky-700, .text-sky-600):not([class*='dark:text-']) { color: rgb(125 211 252); }
+.dark :is(.text-sky-800, .text-sky-800\/80, .text-sky-950):not([class*='dark:text-']) { color: rgb(186 230 253); }
+.dark :is(.text-purple-600, .text-purple-700, .text-purple-800, .text-blue-600, .text-blue-700, .text-blue-800, .text-indigo-600):not([class*='dark:text-']) { color: rgb(196 181 253); }
+
+/* Borders, dividers and rings */
+.dark :is(.border-slate-100, .border-slate-200, .border-slate-200\/50, .border-slate-200\/60, .border-slate-200\/70, .border-slate-200\/80, .border-slate-200\/90):not([class*='dark:border-']) {
+  border-color: rgb(39 50 43);
+}
+.dark .border-slate-300:not([class*='dark:border-']) { border-color: rgb(60 74 65); }
+.dark :is(.border-emerald-100, .border-emerald-200, .border-emerald-200\/50, .border-emerald-200\/80, .border-emerald-300):not([class*='dark:border-']) { border-color: rgb(29 69 50); }
+.dark :is(.border-amber-100, .border-amber-200, .border-amber-200\/50, .border-amber-200\/80):not([class*='dark:border-']) { border-color: rgb(146 64 14 / 0.5); }
+.dark :is(.border-rose-100, .border-rose-200, .border-rose-200\/50, .border-rose-200\/80):not([class*='dark:border-']) { border-color: rgb(159 18 57 / 0.5); }
+.dark :is(.border-sky-100, .border-sky-200, .border-sky-200\/80, .border-purple-200, .border-blue-200):not([class*='dark:border-']) { border-color: rgb(7 89 133 / 0.5); }
+.dark :is(.divide-slate-100, .divide-slate-200\/60):not([class*='dark:divide-']) > :not([hidden]) ~ :not([hidden]) { border-color: rgb(39 50 43); }
+.dark .ring-slate-200:not([class*='dark:ring-']) { --tw-ring-color: rgb(60 74 65); }
+
+/* Hover states on light-only elements */
+.dark :is(.hover\:bg-slate-50, .hover\:bg-slate-100, .hover\:bg-slate-100\/80, .hover\:bg-slate-50\/80):hover:not([class*='dark:hover:bg-']) { background-color: rgb(39 50 43); }
+.dark .hover\:bg-emerald-50:hover:not([class*='dark:hover:bg-']) { background-color: rgb(24 58 43 / 0.6); }
+.dark :is(.hover\:text-slate-900, .hover\:text-slate-800):hover:not([class*='dark:hover:text-']) { color: #fff; }
+
+/* Respect users who prefer less motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }

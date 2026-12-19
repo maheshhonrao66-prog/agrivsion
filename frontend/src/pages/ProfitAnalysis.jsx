@@ -63,7 +63,7 @@ export default function ProfitAnalysis() {
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
-      <div className="bg-white rounded-xl border border-slate-200/90 p-5 sm:p-6 shadow-sm">
+      <div className="page-hero">
         <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
           Farm finance
         </span>
@@ -76,7 +76,7 @@ export default function ProfitAnalysis() {
 
       {errorMsg && <ErrorAlert message={errorMsg} onRetry={() => setErrorMsg('')} />}
 
-      <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-6">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6">
         <form onSubmit={handleCalculate} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {COSTS.map(([k, l]) => (
@@ -131,7 +131,7 @@ export default function ProfitAnalysis() {
       )}
 
       {selectedFarmId && rows.length > 0 && (
-        <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-5 overflow-x-auto">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-5 overflow-x-auto">
           <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-3">Saved calculations</h2>
           <table className="w-full text-xs">
             <thead className="text-slate-500 text-left">

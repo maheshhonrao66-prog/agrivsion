@@ -13,7 +13,7 @@ import {
 export default function WeatherCard({ weather, isLoading = false, className = '' }) {
   if (isLoading) {
     return (
-      <div className={`p-5 bg-white rounded-xl border border-slate-200 shadow-sm animate-pulse space-y-3 ${className}`}>
+      <div className={`p-5 bg-white rounded-2xl border border-slate-200/80 shadow-card animate-pulse space-y-3 ${className}`}>
         <div className="h-4 w-32 bg-slate-100 rounded" />
         <div className="h-8 w-24 bg-slate-100 rounded" />
         <div className="grid grid-cols-3 gap-2 pt-2">
@@ -29,7 +29,7 @@ export default function WeatherCard({ weather, isLoading = false, className = ''
 
   if (!current) {
     return (
-      <div className={`p-5 bg-white rounded-xl border border-slate-200 shadow-sm space-y-2 text-center py-8 ${className}`}>
+      <div className={`p-5 bg-white rounded-2xl border border-slate-200/80 shadow-card space-y-2 text-center py-8 ${className}`}>
         <CloudSun className="w-8 h-8 text-slate-300 mx-auto" />
         <div className="text-xs font-semibold text-slate-700">Live weather unavailable</div>
         <p className="text-[11px] text-slate-400 max-w-xs mx-auto">
@@ -45,7 +45,7 @@ export default function WeatherCard({ weather, isLoading = false, className = ''
   const isRainForecast = plan?.status === 'Hold Irrigation';
 
   return (
-    <div className={`p-5 bg-white rounded-xl border border-slate-200/90 shadow-sm space-y-4 ${className}`}>
+    <div className={`p-5 bg-white rounded-2xl border border-slate-200/80 shadow-card space-y-4 ${className}`}>
       <div className="flex items-start justify-between">
         <div>
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">

@@ -1,148 +1,191 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { 
-  Sprout, Menu, X, LogOut, User as UserIcon, 
-  ChevronDown, Mic, ExternalLink, ShieldCheck,
-  Sun, Moon
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Sprout, Menu, LogOut, ChevronDown, Mic, Sun, Moon, MapPin, Settings as SettingsIcon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useFarm } from '../context/FarmContext';
-import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import FarmSelector from './FarmSelector';
 import LanguageSelector from './LanguageSelector';
 import NotificationPopover from './NotificationPopover';
 
-export default function Navbar({ onMenuToggle, isSidebarOpen }) {
+// Section / page label for the current route (display only).
+const ROUTE_LABELS = [
+  ['/crop-intelligence/crop', ['Crop Intelligence', 'Crop Recommendation']],
+  ['/crop-intelligence/fert', ['Crop Intelligence', 'Fertilizer Advisor']],
+  ['/crop-health/scan', ['Crop Health', 'Unified Crop Scan']],
+  ['/crop-health/disease', ['Crop Health', 'Disease Detection']],
+  ['/crop-health/pest', ['Crop Health', 'Pest Identification']],
+  ['/crop-health/weed', ['Crop Health', 'Weed Detection']],
+  ['/production/yield', ['Production', 'Yield Prediction']],
+  ['/production/expected', ['Production', 'Yield Prediction']],
+  ['/production/harvest', ['Production', 'Harvest Window']],
+  ['/market/profit', ['Market & Finance', 'Profit Analysis']],
+  ['/market', ['Market & Finance', 'Mandi Prices']],
+  ['/weather', ['Workspace', 'Weather Forecast']],
+  ['/farms', ['Workspace', 'My Farms']],
+  ['/my-farm', ['Workspace', 'My Farms']],
+  ['/assistant', ['Tools', 'AI Farmer Assistant']],
+  ['/calendar', ['Tools', 'Farm Calendar']],
+  ['/reports', ['Tools', 'Reports']],
+  ['/settings', ['Tools', 'Settings']],
+  ['/admin', ['Admin', 'Models & Telemetry']],
+];
+
+function labelFor(pathname) {
+  if (pathname === '/') return ['Workspace', 'Overview'];
+  const hit = ROUTE_LABELS.find(([prefix]) => pathname.startsWith(prefix));
+  return hit ? hit[1] : ['AgriVision', ''];
+}
+
+export default function Navbar({ onMenuToggle }) {
   const { user, logout } = useAuth();
-  const { farmContext } = useFarm();
-  const { t } = useLanguage();
-  const { theme, toggleTheme, isDark } = useTheme();
+  const { toggleTheme, isDark } = useTheme();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [section, page] = labelFor(location.pathname);
 
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const profileRef = useRef(null);
 
   useEffect(() => {
     function handleClickOutside(event) {
-      if (profileRef.current && !profileRef.current.contains(event.target)) {
-        setIsProfileOpen(false);
-      }
+      if (profileRef.current && !profileRef.current.contains(event.target)) setIsProfileOpen(false);
     }
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => setIsProfileOpen(false), [location.pathname]);
+
+  const initials = (user?.full_name || 'U')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join('');
+
+  const iconBtn =
+    'p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:text-forest-700 dark:hover:text-forest-300 hover:bg-forest-50 dark:hover:bg-slate-800 transition-colors';
+
   return (
-    <header className="sticky top-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/90 dark:border-slate-800 h-14 transition-colors">
-      <div className="h-full px-3 sm:px-5 flex items-center justify-between gap-3">
-        {/* Left: Mobile Menu Toggle + Brand */}
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={onMenuToggle}
-            className="lg:hidden p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            aria-label="Toggle navigation menu"
-          >
-            {isSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
+    <header
+      className={`sticky top-0 z-40 h-16 transition-[background-color,box-shadow,border-color] duration-200 border-b ${
+        scrolled
+          ? 'glass-panel !border-x-0 !border-t-0 shadow-sm'
+          : 'bg-cream/80 dark:bg-slate-950/80 backdrop-blur border-transparent'
+      }`}
+    >
+      <div className="h-full min-w-0 px-2.5 sm:px-6 lg:px-8 flex items-center gap-2 sm:gap-3">
+        {/* Mobile: menu + brand */}
+        <button
+          type="button"
+          onClick={onMenuToggle}
+          className="lg:hidden p-2 -ml-1 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+          aria-label="Open navigation menu"
+        >
+          <Menu className="w-5 h-5" />
+        </button>
+        <Link to="/" className="hidden sm:flex lg:hidden items-center gap-2 shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-forest-600 to-forest-800 flex items-center justify-center text-white shadow-sm">
+            <Sprout className="w-[18px] h-[18px]" />
+          </div>
+        </Link>
 
-          <Link to="/" className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-emerald-700 dark:bg-emerald-600 rounded-lg flex items-center justify-center text-white shadow-xs">
-              <Sprout className="w-5 h-5" />
+        {/* Desktop: current location */}
+        <div className="hidden lg:block min-w-0 shrink-0">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 leading-none">
+            {section}
+          </div>
+          {page && (
+            <div className="font-display text-[15px] font-bold text-slate-900 dark:text-white leading-tight mt-1 truncate">
+              {page}
             </div>
-            <div className="hidden sm:block leading-none">
-              <div className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-white">
-                AgriVision <span className="text-emerald-700 dark:text-emerald-400">AI</span>
-              </div>
-              <div className="text-[10px] text-slate-400 dark:text-slate-500 font-semibold tracking-wider uppercase mt-0.5">
-                Precision AgTech
-              </div>
-            </div>
-          </Link>
+          )}
         </div>
 
-        {/* Center: Selected Farm Context Dropdown */}
-        <div className="flex-1 flex justify-center max-w-xs sm:max-w-md">
-          <FarmSelector />
+        {/* Farm selector */}
+        <div className="flex-1 flex justify-center lg:justify-end min-w-0">
+          <div className="w-full max-w-xs">
+            <FarmSelector />
+          </div>
         </div>
 
-        {/* Right Actions: Theme, Voice, Notifications, Language, Profile */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* Dark / Light Mode Toggle */}
+        {/* Actions */}
+        <div className="flex items-center sm:gap-1 shrink-0">
           <button
             type="button"
             onClick={toggleTheme}
-            className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:text-emerald-800 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-slate-800 transition-colors"
-            title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            className={iconBtn}
+            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
             aria-label="Toggle dark mode"
           >
-            {isDark ? (
-              <Sun className="w-4 h-4 text-amber-400" />
-            ) : (
-              <Moon className="w-4 h-4 text-slate-600" />
-            )}
+            {isDark ? <Sun className="w-[18px] h-[18px] text-amber-300" /> : <Moon className="w-[18px] h-[18px]" />}
           </button>
 
-          {/* Quick Voice Assistant Trigger */}
-          <Link
-            to="/assistant"
-            className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:text-emerald-800 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-slate-800 transition-colors"
-            title="Ask AgriVision Copilot"
-          >
-            <Mic className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+          <Link to="/assistant" className={`${iconBtn} hidden sm:inline-flex`} title="Ask the AI Farmer Assistant">
+            <Mic className="w-[18px] h-[18px]" />
           </Link>
 
-          {/* Notification Center Popover */}
           <NotificationPopover />
-
-          {/* Language Selector */}
           <LanguageSelector />
 
-          <div className="h-5 w-px bg-slate-200 dark:bg-slate-800 mx-1 hidden sm:block" />
+          <div className="h-6 w-px bg-slate-200 dark:bg-slate-800 mx-1.5 hidden sm:block" />
 
-          {/* User Profile Menu */}
           <div className="relative" ref={profileRef}>
             <button
               type="button"
-              onClick={() => setIsProfileOpen(!isProfileOpen)}
-              className="flex items-center gap-2 p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus:outline-none"
+              onClick={() => setIsProfileOpen((v) => !v)}
+              className="flex items-center gap-2 p-1 sm:pr-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              aria-haspopup="menu"
+              aria-expanded={isProfileOpen}
             >
-              <div className="w-7 h-7 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center justify-center border border-slate-300 dark:border-slate-600">
-                {user?.full_name ? user.full_name.slice(0, 1).toUpperCase() : 'U'}
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-sage-200 to-forest-200 dark:from-forest-800 dark:to-forest-900 text-forest-900 dark:text-forest-100 font-bold text-xs flex items-center justify-center">
+                {initials}
               </div>
-              <ChevronDown className="w-3 h-3 text-slate-400 hidden sm:block" />
+              <div className="hidden xl:block text-left leading-tight max-w-[140px]">
+                <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                  {user?.full_name || 'Farmer'}
+                </div>
+                <div className="text-[11px] text-slate-400 capitalize">{user?.role || 'farmer'}</div>
+              </div>
+              <ChevronDown className={`w-3.5 h-3.5 text-slate-400 hidden sm:block transition-transform ${isProfileOpen ? 'rotate-180' : ''}`} />
             </button>
 
             {isProfileOpen && (
-              <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-slate-200 dark:border-slate-800 z-50 overflow-hidden py-1 animate-in fade-in zoom-in-95 duration-100">
-                <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-100 dark:border-slate-800">
-                  <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                    {user?.full_name || 'Farmer Account'}
+              <div
+                role="menu"
+                className="absolute right-0 mt-2 w-60 surface !shadow-lift z-50 overflow-hidden animate-fade-up"
+              >
+                <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+                  <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                    {user?.full_name || 'Farmer account'}
                   </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate font-mono mt-0.5">
-                    {user?.email}
-                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">{user?.email}</div>
                 </div>
-
-                <div className="py-1 text-xs">
+                <div className="p-1.5 text-sm">
                   <Link
                     to="/farms"
-                    onClick={() => setIsProfileOpen(false)}
-                    className="block px-3.5 py-2 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                    className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                   >
-                    My Farm Holdings
+                    <MapPin className="w-4 h-4 text-slate-400" /> My farms
                   </Link>
                   <Link
                     to="/settings"
-                    onClick={() => setIsProfileOpen(false)}
-                    className="block px-3.5 py-2 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                    className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                   >
-                    Preferences & Units
+                    <SettingsIcon className="w-4 h-4 text-slate-400" /> Preferences
                   </Link>
                 </div>
-
-                <div className="border-t border-slate-100 dark:border-slate-800 pt-1">
+                <div className="p-1.5 border-t border-slate-100 dark:border-slate-800">
                   <button
                     type="button"
                     onClick={() => {
@@ -150,10 +193,9 @@ export default function Navbar({ onMenuToggle, isSidebarOpen }) {
                       logout();
                       navigate('/login');
                     }}
-                    className="w-full text-left px-3.5 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 transition-colors"
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
                   >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Sign Out</span>
+                    <LogOut className="w-4 h-4" /> Sign out
                   </button>
                 </div>
               </div>

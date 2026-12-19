@@ -49,7 +49,7 @@ export default function Settings() {
   return (
     <div className="space-y-6 max-w-4xl mx-auto pb-12">
       {/* Header */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-sm transition-colors">
+      <div className="page-hero">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
@@ -86,7 +86,7 @@ export default function Settings() {
       )}
 
       {/* 1. Theme & Interface Mode */}
-      <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-sm space-y-4 transition-colors">
+      <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4 transition-colors">
         <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
           <Sun className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
           <span>Interface Appearance & Theme Mode</span>
@@ -133,7 +133,7 @@ export default function Settings() {
       </div>
 
       {/* 2. Language & Dialect Settings */}
-      <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-sm space-y-4 transition-colors">
+      <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4 transition-colors">
         <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
           <Globe className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
           <span>Multilingual Dialect & Audio Synthesis</span>
@@ -186,7 +186,7 @@ export default function Settings() {
       </div>
 
       {/* 3. Farming Measurement Units */}
-      <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-sm space-y-4 transition-colors">
+      <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4 transition-colors">
         <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
           <Ruler className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
           <span>Farming Units & Measurements</span>
@@ -226,7 +226,7 @@ export default function Settings() {
       </div>
 
       {/* 4. Alerts & Mandi Preference */}
-      <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-sm space-y-4 transition-colors">
+      <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4 transition-colors">
         <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
           <Bell className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
           <span>Surveillance & Outbreak Notification Alerts</span>

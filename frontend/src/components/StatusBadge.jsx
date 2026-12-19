@@ -58,7 +58,7 @@ export default function StatusBadge({
 
   return (
     <span
-      className={`inline-flex items-center rounded-md border font-medium transition-colors ${badgeStyle} ${sizeStyle} ${className}`}
+      className={`inline-flex items-center rounded-full border font-medium transition-colors ${badgeStyle} ${sizeStyle} ${className}`}
     >
       {dot && !Icon && (
         <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotStyle}`} />
