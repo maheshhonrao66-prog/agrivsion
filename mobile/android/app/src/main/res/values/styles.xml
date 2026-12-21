@@ -13,6 +13,8 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Shown behind the status bar and the gesture/navigation bar. -->
+        <item name="android:windowBackground">@color/agrivision_bars</item>
     </style>
 
 

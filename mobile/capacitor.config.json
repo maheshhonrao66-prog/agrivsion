@@ -9,6 +9,12 @@
     "errorPath": "index.html",
     "allowNavigation": ["*.trycloudflare.com", "*"]
   },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native",
+      "style": "DARK"
+    }
+  },
   "android": {
     "allowMixedContent": true
   }
