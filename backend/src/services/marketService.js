@@ -65,6 +65,14 @@ class MarketService {
         stored++;
       }
       const total = Number(res.data?.total ?? 0);
+      // data.gov.in's public sample key returns at most 10 records per call.
+      if (page === 0 && records.length < PAGE_SIZE && total > records.length) {
+        this.keyLimited = true;
+        console.warn(`[MarketService] The data.gov.in key returned ${records.length} of ${total} records: it is a limited/sample key. `
+          + 'Register at data.gov.in and use your own key in DATA_GOV_IN_API_KEY for all-India prices.');
+        break;
+      }
+      this.keyLimited = false;
       if (records.length < PAGE_SIZE || (total && (page + 1) * PAGE_SIZE >= total)) break;
     }
     this.lastRefresh = new Date().toISOString();
@@ -109,6 +117,7 @@ class MarketService {
     return {
       source: 'Agmarknet via data.gov.in',
       configured: this.isConfigured,
+      keyLimited: Boolean(this.keyLimited),
       lastRefresh: this.lastRefresh,
       lastRefreshError: this.lastRefreshError,
     };
