@@ -26,19 +26,24 @@ class LLMService {
     return 'none';
   }
 
-  async generateResponse({ systemPrompt, userPrompt, history = [], temperature = 0.2 }) {
+  async generateResponse({ systemPrompt, userPrompt, history = [], temperature = 0.2, maxTokens = 1024, timeoutMs = null }) {
+    const timeout = timeoutMs || this.timeoutMs;
     if (this.geminiApiKey) {
       try {
         const contents = history.slice(-6).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content }] }));
         contents.push({ role: 'user', parts: [{ text: userPrompt }] });
+        const generationConfig = { temperature, maxOutputTokens: maxTokens };
+        // Gemini 2.5 Flash models "think" by default, which spends the output budget and adds
+        // latency; a chat answer does not need it.
+        if (/2\.5-flash/.test(this.model)) generationConfig.thinkingConfig = { thinkingBudget: 0 };
         const res = await axios.post(
           `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:generateContent`,
           {
             ...(systemPrompt ? { systemInstruction: { parts: [{ text: systemPrompt }] } } : {}),
             contents,
-            generationConfig: { temperature, maxOutputTokens: 1024 },
+            generationConfig,
           },
-          { headers: { 'x-goog-api-key': this.geminiApiKey, 'Content-Type': 'application/json' }, timeout: this.timeoutMs }
+          { headers: { 'x-goog-api-key': this.geminiApiKey, 'Content-Type': 'application/json' }, timeout }
         );
         const text = res.data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
         if (text) return { text, provider: 'Google Gemini', model: this.model };
@@ -54,10 +59,10 @@ class LLMService {
         for (const m of history.slice(-6)) messages.push({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content });
         messages.push({ role: 'user', content: userPrompt });
         const res = await axios.post(`${this.baseUrl}/chat/completions`, {
-          model: this.model, messages, temperature, max_tokens: 1024,
+          model: this.model, messages, temperature, max_tokens: maxTokens,
         }, {
           headers: { Authorization: `Bearer ${this.openAiApiKey}`, 'Content-Type': 'application/json' },
-          timeout: this.timeoutMs,
+          timeout,
         });
         const text = res.data?.choices?.[0]?.message?.content?.trim();
         if (text) return { text, provider: 'OpenAI-compatible', model: this.model };

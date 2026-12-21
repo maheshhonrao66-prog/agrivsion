@@ -23,6 +23,70 @@ const { v4: uuidv4 } = require('uuid');
 // Whole-word match for Devanagari terms (JS \b does not work for Devanagari).
 const devWord = (...words) => new RegExp(`(?<![\\u0900-\\u097F])(?:${words.join('|')})(?![\\u0900-\\u097F])`);
 
+const CULTIVATION_RE = new RegExp([
+  String.raw`\b(seed ?rate|seeding rate|seeds? per (acre|hectare|ha)|how much seeds?|sowing (time|date|window|season|method)|`
+    + String.raw`when (should|do|can) i (sow|plant|transplant)|when to (sow|plant|transplant)|best time to (sow|plant|transplant)|`
+    + String.raw`spacing|plant population|which variet(y|ies)|best variet(y|ies)|seed treatment)\b`,
+  '(बीज दर|बीज की मात्रा|बियाणे किती|बियाण्याचे प्रमाण|पेरणी कधी|पेरणीची वेळ|पेरणीचा कालावधी|लागवड कधी|लागवडीची वेळ|'
+    + 'बुवाई कब|बुआई कब|बुवाई का (सही )?समय|बुआई का (सही )?समय|रोपाई कब|कौन सी किस्म|कोणता वाण|कोणते वाण|बीजोपचार|बीज उपचार)',
+].join('|'));
+
+const LIVESTOCK_RE = new RegExp([
+  String.raw`\b(cows?|cattle|calf|calves|buffalo(es)?|goats?|sheep|poultry|chickens?|hens?|broilers?|layers?|dairy|milk yield|`
+    + String.raw`fodder|livestock|animal husbandry|veterinary|fish farming|fisheries|aquaculture|bee ?keeping|honey ?bees?|piggery)\b`,
+  '(गाय|गाई|गायी|म्हैस|भैंस|बकरी|शेळी|मेंढी|भेड़|मुर्गी|कोंबडी|दूध उत्पादन|दुग्ध|पशुपालन|पशुधन|जनावर|चारा|मधमाशी|मधुमक्खी|मत्स्य|मछली पालन)',
+].join('|'));
+
+const NATURAL_FARMING_RE = /(\b(jee?vamr[iu]t|jivamr[iu]t|beejamr[iu]t|bijamr[iu]t|neemastra|brahmastra|agniastra|dashparni|natural farming|zero budget|zbnf|panchagavya)\b|जीवामृत|जीवामृत|बीजामृत|नीमास्त्र|निमास्त्र|ब्रह्मास्त्र|अग्नीअस्त्र|अग्निअस्त्र|दशपर्णी|पंचगव्य|नैसर्गिक शेती|प्राकृतिक खेती|शून्य बजट)/;
+
+// Curated natural-farming preparations (widely published SPNF/ZBNF recipes, per acre).
+const NATURAL_FARMING_GUIDE = {
+  jeevamrut: {
+    match: /jee?vamr[iu]t|jivamr[iu]t|जीवामृत|जीवामृत/,
+    title: 'Jeevamrut (liquid microbial culture)',
+    lines: [
+      'Ingredients for 1 acre: 200 L water, 10 kg fresh desi cow dung, 5–10 L cow urine, 1–2 kg jaggery, 1–2 kg pulse (gram) flour, a handful of soil from the farm bund.',
+      'Mix in a drum kept in shade, cover with a jute bag, and stir clockwise twice a day.',
+      'It is ready in 2–4 days (summer) or 5–7 days (winter); use within about a week.',
+      'Apply 200 L per acre with irrigation water, or spray filtered Jeevamrut diluted about 1:10 on the crop.',
+    ],
+  },
+  beejamrut: {
+    match: /beejamr[iu]t|bijamr[iu]t|बीजामृत/,
+    title: 'Beejamrut (seed treatment)',
+    lines: [
+      'Ingredients: 20 L water, 5 kg cow dung, 5 L cow urine, 50 g lime, a handful of bund soil.',
+      'Tie the dung in a cloth and soak it in the water overnight; squeeze it out, then mix in the urine, lime and soil.',
+      'Coat the seed (or dip seedling roots) shortly before sowing, dry in shade and sow the same day.',
+    ],
+  },
+  neemastra: {
+    match: /neemastra|नीमास्त्र|निमास्त्र/,
+    title: 'Neemastra (for sucking pests and small caterpillars)',
+    lines: [
+      'Ingredients: 100 L water, 5 L cow urine, 1 kg cow dung, 5 kg crushed neem leaves.',
+      'Mix, cover, stir twice a day and let it ferment for 24–48 hours; filter before use.',
+      'Spray undiluted on the crop in the evening. It works best on early infestations.',
+    ],
+  },
+  dashparni: {
+    match: /dashparni|दशपर्णी/,
+    title: 'Dashparni ark (broad-spectrum botanical spray)',
+    lines: [
+      'Ten kinds of bitter/aromatic leaves (e.g. neem, custard apple, castor, papaya, karanj, calotropis, lantana, guava, bel, tulsi), about 2 kg each, crushed.',
+      'Add 200 L water, 10 L cow urine, 2 kg cow dung, plus ginger, garlic, chilli and turmeric paste. Ferment for about 30–40 days, stirring twice a day.',
+      'Filter and spray at 6–10 L in 200 L water per acre.',
+    ],
+  },
+};
+
+// Words that carry no topic meaning; used to judge whether a knowledge entry really
+// matches the question (not just the crop name or a filler word).
+const STOP_WORDS = new Set(('what which when where why how does should could would will can the and for with from that this '
+  + 'there their about into your have has had are was were been being any some much many more most very also just than then '
+  + 'them they you our use used using get give make made need want know tell please help my me is it in on of to do a an or '
+  + 'crop crops farm farmer farming field plant plants leaf leaves best good right time today').split(' '));
+
 const INTENT_RULES = [
   {
     intent: 'INTENT_IRRIGATION',
@@ -87,7 +151,7 @@ const INTENT_RULES = [
     intent: 'INTENT_DISEASE',
     strong: [
       /\b(disease|diseases|blight|fung(us|al|i)|rot|mosaic|wilt|mildew|rust|lesions?|concentric rings?|leaf spot)\b/,
-      /(रोग|करपा|भुरी|तांबेरा|बीमारी|झुलसा|फफूंद|सड़न|उकठा|पाने पिवळी|पत्तियां पीली)/,
+      /(रोग|करपा|भुरी|तांबेरा|बीमारी|झुलसा|फफूंद|सड़न|उकठा|रतुआ|गेरुआ|कंडुआ|पाने पिवळी|पत्तियां पीली)/,
     ],
     weak: [
       /\b(yellow|yellowing|spots?|curling|leaves turning|rings?)\b/,
@@ -194,6 +258,13 @@ class ConsultationService {
       return 'INTENT_GENERAL_AGRI';
     }
 
+    // Cultivation-practice questions ("seed rate", "when to sow", "spacing") are not price
+    // or yield-model questions, even though they contain words like "rate".
+    if (CULTIVATION_RE.test(text)) return 'INTENT_GENERAL_AGRI';
+    // Livestock, dairy, poultry, fisheries and natural-farming preparations have no
+    // dedicated handler; never route them to the crop yield model or mandi prices.
+    if (LIVESTOCK_RE.test(text) || NATURAL_FARMING_RE.test(text)) return 'INTENT_GENERAL_AGRI';
+
     let best = null;
     let bestScore = 0;
     for (const rule of INTENT_RULES) {
@@ -281,6 +352,8 @@ class ConsultationService {
     let responseText = '';
     let evidenceData = null;
     let followUpSuggestions = [];
+    // Set when the rule-based handler has no grounded answer for this question.
+    let unanswered = false;
 
     // ---------------------------------------------------------
     // HANDLER 1: IMAGE VISION SCAN (Computer Vision)
@@ -431,7 +504,14 @@ class ConsultationService {
           + (Array.isArray(r.warnings) && r.warnings.length ? `\n⚠️ ${r.warnings.join('\n⚠️ ')}` : '');
         evidenceData = r.evidence || null;
       } else {
-        responseText = `🧪 ${L('I cannot calculate a fertilizer dose yet.', 'अभी उर्वरक मात्रा की गणना नहीं हो सकती।', 'सध्या खत मात्रा काढता येत नाही.')} ${r.message || ''}\n\n`
+        // No farm-specific dose. Still give the general recommendation for the crop when we
+        // have one, and let the language model (if configured) answer the question fully.
+        const general = knownCrop ? ragKnowledgeService.getCropKnowledge(knownCrop) : null;
+        unanswered = !general;
+        responseText = (general ? `🧪 **${knownCrop}: ${L('general fertilizer recommendation', 'सामान्य उर्वरक अनुशंसा', 'सर्वसाधारण खत शिफारस')}**\n`
+          + `• ${general.npk_recommendation_kg_per_acre}\n`
+          + `_${L('Package-of-practices value, not adjusted to your soil test.', 'सामान्य अनुशंसा; आपकी मिट्टी जांच के अनुसार समायोजित नहीं।', 'सर्वसाधारण शिफारस; आपल्या माती परीक्षणानुसार बदललेली नाही.')}_\n\n` : '')
+          + `${L('For a dose calculated for your field:', 'आपके खेत के लिए गणना की गई मात्रा के लिए:', 'आपल्या शेतासाठी अचूक मात्रेसाठी:')} `
           + L(
             'Add a soil test (N, P, K, pH) and your crop with a target yield in My Farms, or use the Fertilizer Advisor page.',
             'My Farms में मिट्टी जांच (N, P, K, pH) और लक्ष्य उपज सहित फसल जोड़ें, या Fertilizer Advisor पेज का उपयोग करें।',
@@ -543,7 +623,9 @@ class ConsultationService {
     // ---------------------------------------------------------
     else if (intent === 'INTENT_DISEASE') {
       const crop = activeCropName;
-      const isYellowLeaves = message.toLowerCase().includes('yellow') || message.toLowerCase().includes('पिवळ') || message.toLowerCase().includes('पील');
+      // "Yellow rust" is a specific disease, not general leaf yellowing.
+      const isRust = /(rust|रतुआ|गेरुआ|तांबेरा)/i.test(message);
+      const isYellowLeaves = !isRust && (message.toLowerCase().includes('yellow') || message.toLowerCase().includes('पिवळ') || message.toLowerCase().includes('पील'));
 
       if (isYellowLeaves) {
         if (activeLang === 'mr') {
@@ -586,6 +668,7 @@ class ConsultationService {
             + (d.safety_precautions ? `\n⚠️ ${d.safety_precautions}` : '');
           evidenceData = { source: hit.source || 'Curated disease knowledge base' };
         } else {
+          unanswered = true;
           responseText = `🌿 ${L(
             'I could not match this to a specific disease. Upload a clear photo of the affected leaf (📎) for an AI scan, or tell me the crop and the symptoms (spots, colour, wilting, which leaves).',
             'मैं इसे किसी विशेष रोग से नहीं मिला सका। AI जांच के लिए प्रभावित पत्ती का साफ़ फोटो (📎) भेजें, या फसल और लक्षण (धब्बे, रंग, मुरझाना, कौन सी पत्तियां) बताएं।',
@@ -627,6 +710,7 @@ class ConsultationService {
           + `⚠️ ${pest.safety_precautions}`;
         evidenceData = { source: pest.source || 'IPM knowledge base' };
       } else {
+        unanswered = true;
         responseText = `🐛 ${L(
           'Which pest are you seeing? Name it (aphid, whitefly, thrips, fall armyworm, fruit/shoot borer) or describe the insect and the damage. You can also upload a close-up photo of the insect on the Pest Identification page; your local KVK can confirm from a sample.',
           'कौन सा कीट दिख रहा है? नाम बताएं (माहू, सफेद मक्खी, थ्रिप्स, फॉल आर्मीवर्म, फल/तना छेदक) या कीट और नुकसान का वर्णन करें। आप कीट पहचान पेज पर कीट की नज़दीकी फोटो भी अपलोड कर सकते हैं; नमूने से स्थानीय KVK पुष्टि कर सकता है।',
@@ -849,30 +933,13 @@ class ConsultationService {
             `5. **Harvest:** Produces high-grade, odorless vermicast rich in beneficial microorganisms within 45 to 60 days.`;
         }
       } else {
-        // General question: answer from the best-matching knowledge entry, formatted for reading.
-        const topMatch = ragKnowledgeService.searchKnowledge(message, { language: activeLang, topK: 1 })[0];
-        if (topMatch) {
-          const d = topMatch.data || {};
-          const fields = Object.entries(d)
-            .filter(([k, v]) => typeof v === 'string' && v.length < 600 && !/^(source|name_mr|name_hi|title_mr|title_hi|official_portal)$/.test(k))
-            .slice(0, 6)
-            .map(([k, v]) => `• **${k.replace(/_/g, ' ')}:** ${v}`);
-          const lists = Object.entries(d)
-            .filter(([, v]) => Array.isArray(v) && v.length)
-            .slice(0, 3)
-            .map(([k, v]) => `• **${k.replace(/_/g, ' ')}:** ${v.join('; ')}`);
-          responseText = `🌾 **${topMatch.title}**\n\n${[...fields, ...lists].join('\n')}`
-            + (topMatch.source ? `\n\n_${L('Source', 'स्रोत', 'स्रोत')}: ${topMatch.source}_` : '');
-        } else {
-          responseText = L(
-            'I am the AgriVision farm assistant. Ask me about weather, fertilizer, crop choice, plant diseases, pests, mandi prices, irrigation or government schemes.',
-            'मैं AgriVision कृषि सहायक हूं। मौसम, खाद, फसल चयन, रोग, कीट, मंडी भाव, सिंचाई या सरकारी योजनाओं के बारे में पूछें।',
-            'मी AgriVision शेती सहाय्यक आहे. हवामान, खत, पीक निवड, रोग, कीड, बाजारभाव, पाणी किंवा सरकारी योजनांबद्दल विचारा.'
-          );
-        }
+        const offline = this.offlineGeneralAnswer(message, knownCrop, L, entities.crop);
+        responseText = offline.text;
+        unanswered = !offline.answered;
+        if (offline.source) evidenceData = { source: offline.source };
       }
 
-      evidenceData = { source: 'AgriVision knowledge base' };
+      if (!evidenceData) evidenceData = { source: 'AgriVision knowledge base' };
       followUpSuggestions = activeLang === 'mr'
         ? ['माझ्या पिकाला कोणती खते द्यावीत?', 'आजचे हवामान कसे आहे?', 'ठिबक सिंचनाचे काय फायदे आहेत?']
         : activeLang === 'hi'
@@ -999,9 +1066,43 @@ class ConsultationService {
     }
 
     // ---------------------------------------------------------
+    // OPEN QUESTIONS: answer with the language model when one is configured.
+    // Used for general farming questions and whenever the rule-based handler had
+    // no grounded answer. The model gets the farm's agronomic context and the most
+    // relevant curated knowledge entries; personal details are never sent.
+    // ---------------------------------------------------------
+    let generated = false;
+    const isCuratedConcept = intent === 'INTENT_GENERAL_AGRI' && /(npk|compost|vermicompost|गांडूळ|वर्मीकम्पोस्ट)/i.test(message || '');
+    if (llmService.isConfigured() && !imageFile && message && (unanswered || (intent === 'INTENT_GENERAL_AGRI' && !isCuratedConcept))) {
+      try {
+        const answer = await this.answerWithLlm({ message, activeLang, context, knownCrop, farmId, draft: unanswered ? null : responseText });
+        if (answer) {
+          responseText = answer.text;
+          evidenceData = {
+            source: `AI-generated answer (${answer.provider}, ${answer.model}), grounded on your farm data and the AgriVision knowledge base where available. Verify spray and dose decisions with your local KVK.`,
+            generated: true,
+          };
+          generated = true;
+          unanswered = false;
+        }
+      } catch (e) {
+        console.warn('[ConsultationService] LLM answer failed:', e.message);
+      }
+    }
+
+    // Still no answer: say so plainly and point to free expert help.
+    if (unanswered && !generated) {
+      responseText += `\n\n📞 ${L(
+        'For any farming question you can also call the free Kisan Call Centre: 1800-180-1551 (6 am to 10 pm, in your language), or contact your nearest Krishi Vigyan Kendra (KVK).',
+        'किसी भी कृषि प्रश्न के लिए आप निःशुल्क किसान कॉल सेंटर पर भी कॉल कर सकते हैं: 1800-180-1551 (सुबह 6 से रात 10 बजे, आपकी भाषा में), या नजदीकी कृषि विज्ञान केंद्र (KVK) से संपर्क करें।',
+        'कोणत्याही शेती प्रश्नासाठी मोफत किसान कॉल सेंटरला कॉल करा: 1800-180-1551 (सकाळी 6 ते रात्री 10, आपल्या भाषेत), किंवा जवळच्या कृषी विज्ञान केंद्राशी (KVK) संपर्क साधा.'
+      )}`;
+    }
+
+    // ---------------------------------------------------------
     // OPTIONAL: LLM rephrasing. The grounded draft is kept unless the rewrite preserves every number.
     // ---------------------------------------------------------
-    if (llmService.isConfigured() && !imageFile && message && responseText) {
+    if (!generated && llmService.isConfigured() && !imageFile && message && responseText) {
       try {
         const history = farmId ? (await this.getConversationHistory(farmId, 6)).map((m) => ({ role: m.role, content: m.content })) : [];
         const llm = await llmService.generateResponse({
@@ -1051,6 +1152,198 @@ class ConsultationService {
       evidence: evidenceData,
       followUpSuggestions: followUpSuggestions.slice(0, 3),
       timestamp: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Answer an open farming question with the configured language model.
+   * Returns { text, provider, model } or null.
+   */
+  async answerWithLlm({ message, activeLang, context, knownCrop, farmId, draft }) {
+    const langName = { en: 'English', hi: 'Hindi (Devanagari script)', mr: 'Marathi (Devanagari script)' }[activeLang] || 'English';
+
+    // Agronomic context only. No name, email or phone.
+    const farmLines = [];
+    if (context) {
+      const loc = [context.location?.district, context.location?.state].filter(Boolean).join(', ') || context.locationName;
+      if (loc) farmLines.push(`Location: ${loc}, India`);
+      if (context.location?.agroClimaticZone) farmLines.push(`Agro-climatic zone: ${context.location.agroClimaticZone}`);
+      if (context.farmSizeAcres) farmLines.push(`Farm size: ${context.farmSizeAcres} acres`);
+      if (context.soilType) farmLines.push(`Soil type: ${context.soilType}`);
+      if (context.irrigationType) farmLines.push(`Irrigation: ${context.irrigationType}`);
+      const c = context.activeCrop;
+      if (c) {
+        farmLines.push(`Current crop: ${c.cropName}${c.variety ? ` (${c.variety})` : ''}`
+          + `${c.growthStage ? `, stage: ${c.growthStage}` : ''}`
+          + `${c.daysSinceSowing != null ? `, ${c.daysSinceSowing} days after sowing` : ''}`);
+      }
+      const s = context.soil;
+      if (s) {
+        const parts = [
+          s.pH != null && `pH ${s.pH}`,
+          s.nitrogen != null && `N ${s.nitrogen} kg/ha`,
+          s.phosphorus != null && `P ${s.phosphorus} kg/ha`,
+          s.potassium != null && `K ${s.potassium} kg/ha`,
+          s.organicCarbon != null && `OC ${s.organicCarbon}%`,
+        ].filter(Boolean);
+        if (parts.length) farmLines.push(`Latest soil test: ${parts.join(', ')}`);
+      }
+    }
+
+    // Curated reference entries (may be empty or only partly relevant).
+    const refs = ragKnowledgeService.searchKnowledge(message, { crop: knownCrop, topK: 3 })
+      .map((r) => {
+        const d = r.data || {};
+        const body = Object.entries(d)
+          .filter(([k]) => !/^(name_mr|name_hi|title_mr|title_hi)$/.test(k))
+          .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join('; ') : v}`)
+          .join(' | ');
+        return `[${r.title}] ${body}`.slice(0, 1500);
+      });
+    const nf = Object.values(NATURAL_FARMING_GUIDE).find((g) => g.match.test((message || '').toLowerCase()));
+    if (nf) refs.unshift(`[${nf.title}] ${nf.lines.join(' ')}`);
+
+    const systemPrompt = [
+      'You are AgriVision Krishi Sahayak, an experienced agronomist and extension officer helping small and medium farmers in India.',
+      'Answer any question about agriculture and allied activities: crops, sowing, varieties, seed, soil, fertilizer and manure,',
+      'irrigation, plant diseases, insect pests, weeds, organic and natural farming, horticulture, livestock, dairy, poultry,',
+      'fisheries, beekeeping, farm machinery, post-harvest storage, marketing, farm finance and government schemes.',
+      '',
+      'Rules:',
+      `- Reply only in ${langName}, in simple words a farmer understands. Use short paragraphs or bullet points with markdown bold for key terms.`,
+      '- Be practical and specific: give steps, quantities per acre or per litre, timing and signs to watch, suited to Indian conditions.',
+      '- Use the FARM CONTEXT when it is relevant (location, season, crop stage, soil test). Do not invent farm details that are not given.',
+      '- Prefer the REFERENCE entries when they apply; ignore entries that do not match the question.',
+      '- For pesticides: start with cultural, mechanical and biological control; name chemical options by active ingredient with a typical label dose,',
+      '  never recommend products banned in India, and remind the farmer to follow the label, wear protection and respect the waiting period.',
+      '- For animal health emergencies or anything that may need a vet, say clearly to contact the local veterinary officer.',
+      '- If a precise answer depends on missing information (crop, stage, symptoms, location), give the most likely answer and ask one short follow-up question.',
+      '- If you are not sure, say so. Never make up scheme amounts, prices or dates; for live mandi prices refer to the Mandi Prices page or agmarknet.gov.in.',
+      '- If the question is not about farming, reply politely that you can help only with agriculture.',
+      '- Keep the answer under about 250 words unless the farmer asks for detail.',
+    ].join('\n');
+
+    const userPrompt = [
+      farmLines.length ? `FARM CONTEXT:\n${farmLines.join('\n')}` : 'FARM CONTEXT: not available',
+      refs.length ? `REFERENCE:\n${refs.join('\n')}` : '',
+      draft ? `RULE-BASED NOTES (use if relevant):\n${draft}` : '',
+      `FARMER'S QUESTION:\n${message}`,
+    ].filter(Boolean).join('\n\n');
+
+    let history = [];
+    if (farmId) {
+      try {
+        history = (await this.getConversationHistory(farmId, 6)).map((m) => ({ role: m.role, content: String(m.content || '').slice(0, 1200) }));
+      } catch { history = []; }
+    }
+
+    const llm = await llmService.generateResponse({
+      systemPrompt, userPrompt, history, temperature: 0.3, maxTokens: 1200, timeoutMs: 30000,
+    });
+    if (!llm || !llm.text) return null;
+    return llm;
+  }
+
+  /**
+   * Offline answer for an open question, without a language model.
+   * Returns { text, answered, source }. Never shows an entry that does not match the topic.
+   */
+  offlineGeneralAnswer(message, knownCrop, L, namedCrop = null) {
+    const text = String(message || '').toLowerCase();
+    const isLivestock = LIVESTOCK_RE.test(text);
+
+    // 1. Natural-farming preparations.
+    const nf = Object.values(NATURAL_FARMING_GUIDE).find((g) => g.match.test(text));
+    if (nf) {
+      return {
+        text: `🌱 **${nf.title}**\n\n${nf.lines.map((l) => `• ${l}`).join('\n')}\n\n_${L(
+          'These are the commonly published natural-farming recipes; local practice varies.',
+          'ये प्राकृतिक खेती के प्रचलित नुस्खे हैं; स्थानीय तरीके अलग हो सकते हैं।',
+          'ही नैसर्गिक शेतीतील प्रचलित पद्धत आहे; स्थानिक पद्धती वेगळ्या असू शकतात.'
+        )}_`,
+        answered: true,
+        source: 'Natural farming (SPNF/ZBNF) published practice',
+      };
+    }
+
+    // 2. Crop cultivation guide, focused on what was asked. Only when the crop is named
+    //    in the question, or it is a cultivation question about the farm's own crop.
+    const useCrop = !isLivestock && (namedCrop || (knownCrop && CULTIVATION_RE.test(text)));
+    const crop = useCrop ? ragKnowledgeService.getCropKnowledge(namedCrop || knownCrop) : null;
+    knownCrop = namedCrop || knownCrop;
+    if (crop) {
+      const topics = [
+        [/(sow|sowing|season|when to plant|planting time|transplant|पेरणी|लागवड|बुवाई|बुआई|रोपाई|हंगाम|मौसम)/, ['season', 'optimal_temperature_c', 'transplanting_age_days']],
+        [/(seed|बीज|बियाणे|बियाण्या)/, ['seed_rate', 'nursery_seed_rate', 'transplanting_age_days']],
+        [/(spacing|distance|population|अंतर|दूरी)/, ['spacing']],
+        [/(variet|किस्म|वाण|जात)/, ['major_varieties']],
+        [/(fertili|npk|manure|खत|खाद|उर्वरक)/, ['npk_recommendation_kg_per_acre']],
+        [/(irrigat|water|सिंच|पाणी|पानी)/, ['critical_irrigation_stages']],
+        [/(harvest|matur|काढणी|कापणी|कटाई|तोडणी)/, ['harvest_maturity']],
+        [/(yield|production|उत्पादन|उपज|पैदावार)/, ['average_yield_quintals_per_acre']],
+        [/(soil|माती|मिट्टी|जमीन)/, ['soil_requirement']],
+        [/(temperature|climate|तापमान|हवामान)/, ['optimal_temperature_c']],
+      ];
+      const wanted = new Set();
+      for (const [re, keys] of topics) if (re.test(text)) keys.forEach((k) => wanted.add(k));
+      const label = (k) => k.replace(/_kg_per_acre|_quintals_per_acre|_c$|_days$/g, '').replace(/_/g, ' ');
+      // A full guide only answers "how do I grow X"-type questions, not problems like
+      // "why are my onion bulbs small".
+      const asksForGuide = /(how (to|do i|can i) (grow|cultivate|farm)|cultivation|package of practice|guide|खेती कैसे|लागवड कशी|शेती कशी)/.test(text)
+        || text.split(/\s+/).length <= 3;
+      const keys = wanted.size
+        ? [...wanted]
+        : asksForGuide
+        ? ['season', 'soil_requirement', 'major_varieties', 'seed_rate', 'nursery_seed_rate', 'spacing', 'npk_recommendation_kg_per_acre', 'harvest_maturity']
+        : [];
+      const lines = keys.filter((k) => crop[k]).map((k) => `• **${label(k)}:** ${crop[k]}`);
+      if (lines.length) {
+        return {
+          text: `🌾 **${knownCrop}: ${L('cultivation guide', 'खेती मार्गदर्शिका', 'लागवड मार्गदर्शक')}**\n\n${lines.join('\n')}\n\n_${L(
+            'General package-of-practices values; adjust for your variety and district.',
+            'सामान्य अनुशंसित मान; अपनी किस्म और जिले के अनुसार बदलें।',
+            'सर्वसाधारण शिफारस; आपल्या वाण व जिल्ह्यानुसार बदल करा.'
+          )}_`,
+          answered: true,
+          source: crop.source || 'Crop package of practices',
+        };
+      }
+    }
+
+    // 3. Curated entry whose title shares a real topic word with the question.
+    const cropWords = new Set(['tomato', 'onion', 'rice', 'paddy', 'sugarcane', 'cotton', 'soybean', 'maize', 'wheat', 'gram', 'chickpea', 'potato', 'pomegranate']);
+    const content = text.split(/[\s,?.!;:()/'"-]+/).filter((t) => t.length > 3 && !STOP_WORDS.has(t) && !cropWords.has(t));
+    const hit = isLivestock ? null : ragKnowledgeService.searchKnowledge(message, { crop: namedCrop, topK: 5 })
+      .find((r) => {
+        const title = String(r.title || '').toLowerCase().replace(/_/g, ' ');
+        return content.some((t) => title.includes(t) || title.includes(t.replace(/s$/, '')));
+      });
+    if (hit) {
+      const d = hit.data || {};
+      const fields = Object.entries(d)
+        .filter(([k, v]) => typeof v === 'string' && v.length < 600 && !/^(source|name_mr|name_hi|title_mr|title_hi|official_portal|crop)$/.test(k))
+        .slice(0, 6)
+        .map(([k, v]) => `• **${k.replace(/_/g, ' ')}:** ${v}`);
+      const lists = Object.entries(d)
+        .filter(([, v]) => Array.isArray(v) && v.length)
+        .slice(0, 3)
+        .map(([k, v]) => `• **${k.replace(/_/g, ' ')}:** ${v.join('; ')}`);
+      return {
+        text: `🌾 **${String(hit.title).replace(/_/g, ' ')}**\n\n${[...fields, ...lists].join('\n')}`,
+        answered: true,
+        source: hit.source || 'AgriVision knowledge base',
+      };
+    }
+
+    // 4. Nothing reliable: say so instead of showing an unrelated entry.
+    return {
+      text: `🤔 ${L(
+        "I don't have a verified answer to this question in my offline knowledge base yet, and I would rather not guess. I can answer from my own data on: weather, irrigation, fertilizer doses, crop choice, crop guides (sowing time, seed rate, spacing, varieties) for major crops, common diseases and pests, natural-farming preparations, mandi prices and government schemes.",
+        'इस प्रश्न का सत्यापित उत्तर अभी मेरे ऑफ़लाइन ज्ञान-भंडार में नहीं है, और मैं अनुमान नहीं लगाना चाहता। मैं इन विषयों पर जवाब दे सकता हूं: मौसम, सिंचाई, खाद की मात्रा, फसल चयन, प्रमुख फसलों की खेती (बुवाई का समय, बीज दर, दूरी, किस्में), आम रोग व कीट, प्राकृतिक खेती, मंडी भाव और सरकारी योजनाएं।',
+        'या प्रश्नाचे खात्रीशीर उत्तर अजून माझ्या ऑफलाइन माहितीत नाही, आणि मी अंदाज करू इच्छित नाही. मी या विषयांवर उत्तर देऊ शकतो: हवामान, पाणी, खताची मात्रा, पीक निवड, प्रमुख पिकांची लागवड (पेरणीची वेळ, बियाणे दर, अंतर, वाण), सामान्य रोग व कीड, नैसर्गिक शेती, बाजारभाव आणि सरकारी योजना.'
+      )}`,
+      answered: false,
+      source: null,
     };
   }
 

@@ -441,6 +441,43 @@ async function main() {
     assert(!/Aphid/.test(r.data.consultation.content), 'defaulted to aphid');
   });
 
+  // When a language model is configured on the server these questions are answered by it
+  // (evidence.generated); otherwise the offline answers below must hold.
+  const ask = async (message) => {
+    const r = await api.post('/api/ai/consultation', { farm_id: farmId, message }, auth(token));
+    expectStatus(r, 200);
+    return r.data.consultation;
+  };
+
+  await test('chat: "seed rate" is a cultivation question, not a mandi price', async () => {
+    const c = await ask('What is the seed rate for wheat per acre?');
+    assert(c.intentDetected === 'INTENT_GENERAL_AGRI', c.intentDetected);
+    assert(c.evidence?.generated || /40 - 50 kg\/acre/.test(c.content), c.content.slice(0, 300));
+  });
+
+  await test('chat: livestock question is not sent to the crop yield model', async () => {
+    const c = await ask('How to increase milk yield in cows?');
+    assert(c.intentDetected === 'INTENT_GENERAL_AGRI', c.intentDetected);
+    assert(!/yield estimate/i.test(c.content), c.content.slice(0, 300));
+  });
+
+  await test('chat: open question never shows an unrelated knowledge card', async () => {
+    for (const q of ['Why are my onion bulbs small?', 'When should I sow soybean?']) {
+      const c = await ask(q);
+      assert(!/Purple blotch|Yellow Mosaic|Bacterial spot/i.test(c.content), `${q} -> ${c.content.slice(0, 200)}`);
+    }
+  });
+
+  await test('chat: natural-farming preparation is answered', async () => {
+    const c = await ask('How do I make jeevamrut?');
+    assert(c.evidence?.generated || /Jeevamrut/.test(c.content), c.content.slice(0, 300));
+  });
+
+  await test('chat: unanswerable offline question points to the Kisan Call Centre', async () => {
+    const c = await ask('How do I treat foot and mouth disease in my buffalo?');
+    assert(c.evidence?.generated || /1800-180-1551/.test(c.content), c.content.slice(0, 300));
+  });
+
   await test('chat history is chronological', async () => {
     const r = await api.get(`/api/ai/consultation/history/${farmId}`, auth(token));
     expectStatus(r, 200);
