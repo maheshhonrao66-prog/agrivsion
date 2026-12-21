@@ -178,17 +178,20 @@ export default function FarmerAssistant() {
       setSelectedFile(null);
       setPreviewUrl('');
     },
-    onError: () => {
+    onError: (err) => {
+      const generic = chatLanguage === 'mr'
+        ? 'क्षमस्व, संदेश प्रक्रिया करताना अडचण आली. कृपया पुन्हा प्रयत्न करा.'
+        : chatLanguage === 'hi'
+        ? 'क्षमा करें, संदेश संसाधित करते समय त्रुटि हुई। कृपया पुनः प्रयास करें।'
+        : 'Sorry, something went wrong while answering. Please try again.';
+      // Show the server's reason (e.g. "Cannot reach the AgriVision server") so the cause is visible.
+      const reason = err?.message && err.message !== 'Request failed' ? `\n\n_${err.message}_` : '';
       setMessages((prev) => [
         ...prev,
         {
           id: `err-${Date.now()}`,
           role: 'assistant',
-          content: chatLanguage === 'mr'
-            ? 'क्षमस्व, संदेश प्रक्रिया करताना अडचण आली. कृपया पुन्हा प्रयत्न करा.'
-            : chatLanguage === 'hi'
-            ? 'क्षमा करें, संदेश संसाधित करते समय त्रुटि हुई। कृपया पुनः प्रयास करें।'
-            : 'Sorry, something went wrong while answering. Please try again.',
+          content: generic + reason,
           isError: true,
           timestamp: new Date().toISOString(),
         },

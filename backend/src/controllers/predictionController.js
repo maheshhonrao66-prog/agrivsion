@@ -179,7 +179,7 @@ async function handleConsultation(req, res, next) {
       file.url = stored.url;
     }
     const response = await consultationService.processFarmerMessage({
-      farmId: req.farm.id,
+      farmId: req.farm ? req.farm.id : null,
       userId: req.user.id,
       message: message ? String(message) : '',
       language: language || req.user.preferred_language || 'en',

@@ -33,7 +33,8 @@ router.post('/scan', authenticateToken, upload.single('image'), ownFarmOptional,
 
 router.get('/copilot/:farmId', authenticateToken, ownFarm, predictionController.getCopilotAdvisory);
 
-router.post('/consultation', authenticateToken, upload.single('image'), ownFarm, predictionController.handleConsultation);
+// A farm is optional: farmers without a saved farm can still ask general questions.
+router.post('/consultation', authenticateToken, upload.single('image'), ownFarmOptional, predictionController.handleConsultation);
 router.get('/consultation/history/:farmId', authenticateToken, ownFarm, predictionController.getConsultationHistory);
 
 router.get('/models', authenticateToken, predictionController.getModelRegistry);

@@ -478,6 +478,17 @@ async function main() {
     assert(c.evidence?.generated || /1800-180-1551/.test(c.content), c.content.slice(0, 300));
   });
 
+  await test('chat: works without a farm (general questions need no saved farm)', async () => {
+    const r = await api.post('/api/ai/consultation', { message: 'What is the seed rate for wheat per acre?' }, auth(token));
+    expectStatus(r, 200);
+    assert(r.data.consultation.content.length > 20, r.data.consultation.content);
+  });
+
+  await test("chat: another user's farm is still refused", async () => {
+    const r = await api.post('/api/ai/consultation', { farm_id: farmId, message: 'hello' }, auth(otherToken));
+    assert(r.status === 403 || r.status === 404, `expected 403/404, got ${r.status}`);
+  });
+
   await test('chat history is chronological', async () => {
     const r = await api.get(`/api/ai/consultation/history/${farmId}`, auth(token));
     expectStatus(r, 200);
