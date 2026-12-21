@@ -5,6 +5,7 @@ const weatherService = require('../services/weatherService');
 const geocodingService = require('../services/geocodingService');
 const marketService = require('../services/marketService');
 const profitService = require('../services/profitService');
+const profitOutlookService = require('../services/profitOutlookService');
 const storageService = require('../services/storageService');
 const ml = require('../services/mlClient');
 const db = require('../db');
@@ -312,7 +313,9 @@ async function refreshMarket(req, res, next) {
       return res.json({ success: !market.lastRefreshError, market, checkedNow: true });
     }
     const s = marketService.status();
-    const recent = s.lastCheck && Date.now() - new Date(s.lastCheck).getTime() < 60000;
+    // Throttle only successful checks; after a failure, a manual refresh always tries again.
+    const recent = !s.lastRefreshError && s.datasetUpdatedAt
+      && s.lastCheck && Date.now() - new Date(s.lastCheck).getTime() < 60000;
     const market = recent ? s : await marketService.checkForUpdates();
     res.json({ success: !market.lastRefreshError, market, checkedNow: !recent });
   } catch (err) {
@@ -331,14 +334,32 @@ async function getMarketForecast(req, res, next) {
 
 async function calculateProfit(req, res, next) {
   try {
-    const { farm_id, crop_cycle_id, ...inputs } = req.body;
+    const { farm_id, crop_cycle_id, yield_uncertainty_pct, ...inputs } = req.body;
     if (!inputs.crop_name && req.cropCycle) inputs.crop_name = req.cropCycle.crop_name;
+    let profitAnalysis;
+    let saved = false;
     if (!req.farm) {
       // No farm selected: compute only, nothing stored.
-      return res.json({ success: true, saved: false, profitAnalysis: profitService.calculateProfitMetrics(inputs) });
+      profitAnalysis = profitService.calculateProfitMetrics(inputs);
+    } else {
+      profitAnalysis = await profitService.saveProfitAnalysis(req.farm.id, req.cropCycle?.id, inputs);
+      saved = true;
     }
-    const saved = await profitService.saveProfitAnalysis(req.farm.id, req.cropCycle?.id, inputs);
-    res.json({ success: true, saved: true, profitAnalysis: saved });
+    // Forward-looking risk from the live price outlook; never blocks the basic result.
+    let futureOutlook;
+    try {
+      futureOutlook = await profitOutlookService.outlook({
+        cropName: inputs.crop_name,
+        totalCost: profitAnalysis.total_cost,
+        yieldKg: profitAnalysis.estimated_yield_kg,
+        yieldUncertaintyPct: yield_uncertainty_pct ?? 15,
+        farmId: req.farm?.id,
+      });
+    } catch (err) {
+      console.warn('[Profit] Outlook failed:', err.message);
+      futureOutlook = { available: false, reason: 'The price outlook could not be computed right now.' };
+    }
+    res.json({ success: true, saved, profitAnalysis, futureOutlook });
   } catch (err) {
     next(err);
   }

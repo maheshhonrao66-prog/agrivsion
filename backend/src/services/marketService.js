@@ -49,6 +49,21 @@ function toRow(r) {
   };
 }
 
+// Everyday crop names -> Agmarknet's commodity names.
+const COMMODITY_ALIASES = {
+  soybean: 'Soyabean', soya: 'Soyabean', soyabean: 'Soyabean',
+  paddy: 'Paddy(Common)', dhan: 'Paddy(Common)',
+  gram: 'Bengal Gram(Gram)(Whole)', chana: 'Bengal Gram(Gram)(Whole)', chickpea: 'Bengal Gram(Gram)(Whole)', 'bengal gram': 'Bengal Gram(Gram)(Whole)',
+  tur: 'Red gram/Arhar/Tur(whole)', arhar: 'Red gram/Arhar/Tur(whole)', 'pigeon pea': 'Red gram/Arhar/Tur(whole)', 'red gram': 'Red gram/Arhar/Tur(whole)',
+  moong: 'Green Gram(Moong)(Whole)', 'green gram': 'Green Gram(Moong)(Whole)', mung: 'Green Gram(Moong)(Whole)',
+  urad: 'Black Gram(Urd Beans)(Whole)', 'black gram': 'Black Gram(Urd Beans)(Whole)',
+  bajra: 'Bajra(Pearl Millet/Cumbu)', 'pearl millet': 'Bajra(Pearl Millet/Cumbu)',
+  jowar: 'Jowar(Sorghum)', sorghum: 'Jowar(Sorghum)',
+  chilli: 'Dry Chillies', chili: 'Dry Chillies', 'red chilli': 'Dry Chillies',
+  okra: 'Bhindi(Ladies Finger)', bhindi: 'Bhindi(Ladies Finger)', 'ladies finger': 'Bhindi(Ladies Finger)',
+  brinjal: 'Brinjal', eggplant: 'Brinjal',
+};
+
 /** Runs fn over items with at most `limit` in flight. */
 async function mapLimit(items, limit, fn) {
   const out = new Array(items.length);
@@ -111,7 +126,14 @@ class MarketService {
     for (let page = 0; page < MAX_PAGES; page++) {
       const params = { 'api-key': config.market.dataGovApiKey, format: 'json', limit: PAGE_SIZE, offset: page * PAGE_SIZE };
       for (const [k, v] of Object.entries(filters)) if (v) params[`filters[${k}]`] = v;
-      const res = await axios.get(`${API_BASE}/${resourceId}`, { params, timeout });
+      let res;
+      try {
+        res = await axios.get(`${API_BASE}/${resourceId}`, { params, timeout });
+      } catch (err) {
+        if (err.response && err.response.status < 500) throw err;
+        // data.gov.in is sometimes slow: one more, more patient, try for this page.
+        res = await axios.get(`${API_BASE}/${resourceId}`, { params, timeout: Math.max(timeout, 60000) });
+      }
       const records = res.data?.records || [];
       for (const r of records) rows.push(toRow(r));
       const total = Number(res.data?.total ?? 0);
@@ -222,7 +244,11 @@ class MarketService {
         this.lastRefreshError = null;
       } catch (err) {
         this.lastRefreshError = err.message;
-        console.warn('[MarketService] Agmarknet check failed:', err.message);
+        console.warn('[MarketService] Agmarknet check failed:', err.message, '- retrying in 2 minutes.');
+        if (this.timer && !this.retryTimer) {
+          this.retryTimer = setTimeout(() => { this.retryTimer = null; this.checkForUpdates(); }, 2 * 60 * 1000);
+          this.retryTimer.unref();
+        }
       } finally {
         this.checkInFlight = null;
       }
@@ -283,7 +309,8 @@ class MarketService {
    * Agmarknet's exact commodity name for what the farmer typed ("onion" -> "Onion",
    * "bhindi" -> "Bhindi(Ladies Finger)"). Exact matches win over partial ones.
    */
-  async resolveCommodity(name) {
+  async resolveCommodity(input) {
+    const name = COMMODITY_ALIASES[input.toLowerCase().trim()] || input;
     const rows = (await db.query(
       `SELECT commodity, COUNT(*)::int AS n FROM market_observations
         WHERE commodity ILIKE $1 GROUP BY commodity ORDER BY (LOWER(commodity) = LOWER($2)) DESC, n DESC LIMIT 1`,

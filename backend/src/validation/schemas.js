@@ -167,6 +167,8 @@ const profitAnalysisSchema = z.object({
   market_price_per_kg: optPosNum,
   farm_area_acres: optPosNum,
   area_acres: optPosNum,
+  // One standard deviation of yield uncertainty, in %, used by the profit outlook simulation.
+  yield_uncertainty_pct: optRangeNum(0, 60),
 });
 
 const taskSchema = z.object({

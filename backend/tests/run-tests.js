@@ -435,7 +435,8 @@ async function main() {
     if (m.configured) {
       assert(m.live === true, 'background tracking is not running');
       assert(m.lastCheck && Date.now() - new Date(m.lastCheck).getTime() < 15 * 60 * 1000, `stale lastCheck ${m.lastCheck}`);
-      assert(m.datasetUpdatedAt, 'no publication time from Agmarknet');
+      // Either the live release was loaded, or the failure is reported (never silent).
+      assert(m.datasetUpdatedAt || m.lastRefreshError, 'no publication time and no error reported');
     }
     const s = await api.get('/api/ai/market/status', auth(token));
     expectStatus(s, 200);
@@ -456,6 +457,21 @@ async function main() {
   });
 
   // ---------------- tasks
+  await test('profit: future outlook simulates the live price forecast', async () => {
+    const body = { crop_name: 'Tomato', seed_cost: 8000, labor_cost: 20000, estimated_yield_kg: 10000, market_price_per_kg: 20, yield_uncertainty_pct: 15 };
+    const a = await api.post('/api/ai/profit/calculate', body, { ...auth(token), timeout: 60000 });
+    expectStatus(a, 200);
+    const o = a.data.futureOutlook;
+    if (!o.available) { assert(o.reason, 'unavailable outlook must say why'); return; }
+    assert(o.by_day.length === 15, `expected today + 14 days, got ${o.by_day.length}`);
+    assert(o.by_day.every((d) => d.loss_probability_pct >= 0 && d.loss_probability_pct <= 100 && d.profit_p10 <= d.profit_p90));
+    const b = await api.post('/api/ai/profit/calculate', body, { ...auth(token), timeout: 60000 });
+    assert(b.data.futureOutlook.sell_today.expected_profit === o.sell_today.expected_profit, 'simulation is not reproducible');
+    // Costs far above any plausible revenue -> a loss is almost certain.
+    const c = await api.post('/api/ai/profit/calculate', { ...body, other_costs: 5000000 }, { ...auth(token), timeout: 60000 });
+    assert(c.data.futureOutlook.sell_today.loss_probability_pct > 95, `loss ${c.data.futureOutlook.sell_today.loss_probability_pct}%`);
+  });
+
   await test('task generation is idempotent', async () => {
     const a = await api.post(`/api/farms/${farmId}/tasks/generate`, {}, auth(token));
     const b = await api.post(`/api/farms/${farmId}/tasks/generate`, {}, auth(token));
