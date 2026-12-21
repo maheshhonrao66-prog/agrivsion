@@ -62,16 +62,14 @@ export default function Reports() {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                Audit Trail & Historical Archive
+                History
               </span>
-              <span className="text-slate-300">•</span>
-              <span className="text-xs text-slate-500 font-mono">Immutable Log</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">
-              Agronomic Reports & Post-Harvest Ground Truth
+              Reports & Harvest Records
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Complete verifiable ledger of all model inferences, input parameter snapshots, and actual ground-truth field harvest outcomes.
+              All your past checks and advice, and the harvests you recorded.
             </p>
           </div>
 
@@ -154,7 +152,7 @@ export default function Reports() {
 
           {isLoading ? (
             <div className="py-12 flex justify-center">
-              <LoadingSpinner message="Retrieving historical inference records..." />
+              <LoadingSpinner message="Loading your history…" />
             </div>
           ) : filteredHistory.length > 0 ? (
             <div className="divide-y divide-slate-100">
@@ -210,10 +208,10 @@ export default function Reports() {
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-4">
           <div className="pb-3 border-b border-slate-100">
             <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-              Post-Harvest Ground Truth Logging
+              Record your harvest
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Enter actual harvest quantities realized in the field. AgriVision AI uses this ground truth to compute residual error, audit model calibration, and eliminate AI drift.
+              Enter how much you actually harvested. AgriVision compares it with its estimate to keep improving its advice.
             </p>
           </div>
 

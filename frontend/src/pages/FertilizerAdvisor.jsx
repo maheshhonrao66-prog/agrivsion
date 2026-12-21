@@ -10,6 +10,7 @@ import { aiService } from '../services/api';
 import MetricCard from '../components/MetricCard';
 import StatusBadge from '../components/StatusBadge';
 import DataSourcePanel from '../components/DataSourcePanel';
+import { TechOnly } from '../hooks/useTechDetails';
 import AnalysisProgress from '../components/AnalysisProgress';
 import ErrorAlert from '../components/ErrorAlert';
 import ResultNotes from '../components/ResultNotes';
@@ -96,16 +97,18 @@ export default function FertilizerAdvisor() {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                Nutrient Management Suite
+                Crop nutrition
               </span>
-              <span className="text-slate-300">•</span>
-              <span className="text-xs text-slate-500 font-mono">STCR targeted-yield equations</span>
+              <TechOnly>
+                <span className="text-slate-300">•</span>
+                <span className="text-xs text-slate-500 font-mono">STCR targeted-yield equations</span>
+              </TechOnly>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">
               Fertilizer Advisor
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Calculates N, P₂O₅ and K₂O needs from your soil test and target yield with Soil Test Crop Response (STCR) equations, then converts them to urea, DAP and MOP. Constants are generic for some crops; confirm with your soil-testing lab.
+              Tells you how much urea, DAP and MOP to apply for your target yield, based on your soil test. Confirm doses with your soil-testing lab.
             </p>
           </div>
 
@@ -255,12 +258,12 @@ export default function FertilizerAdvisor() {
               {mutation.isPending ? (
                 <>
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>Calculating STCR Equation...</span>
+                  <span>Calculating…</span>
                 </>
               ) : (
                 <>
                   <FlaskConical className="w-4 h-4" />
-                  <span>Generate Fertilizer Prescription</span>
+                  <span>Get fertilizer plan</span>
                 </>
               )}
             </button>
@@ -274,7 +277,7 @@ export default function FertilizerAdvisor() {
           currentStep={2}
           steps={[
             'Checking soil test values and target yield',
-            'Applying STCR targeted-yield equations',
+            'Working out nutrient needs for your target yield',
             'Converting nutrients to urea, DAP and MOP',
           ]}
         />

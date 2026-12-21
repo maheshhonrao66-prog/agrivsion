@@ -23,6 +23,7 @@ import { useLanguage } from '../context/LanguageContext';
 import LoadingSpinner from '../components/LoadingSpinner';
 import StatusBadge from '../components/StatusBadge';
 import DataSourcePanel from '../components/DataSourcePanel';
+import { TechOnly } from '../hooks/useTechDetails';
 
 const COMMON_CROPS = [
   { name: 'Tomato', emoji: '🍅' },
@@ -133,16 +134,18 @@ export default function MarketPrices() {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                Market & Economics Intelligence
+                Market prices
               </span>
-              <span className="text-slate-300">•</span>
-              <span className="text-xs text-slate-500 font-mono">Agmarknet (data.gov.in) mandi records</span>
+              <TechOnly>
+                <span className="text-slate-300">•</span>
+                <span className="text-xs text-slate-500 font-mono">Agmarknet (data.gov.in) · OLS trend</span>
+              </TechOnly>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">
-              APMC Mandi Wholesale Rates & 14-Day Price Outlook
+              Mandi Prices & 14-Day Outlook
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Modal prices reported by APMC mandis, with a simple 14-day statistical trend when at least 8 days of records exist.
+              Today's mandi rates for your crop and where prices are likely heading over the next two weeks.
             </p>
           </div>
 
@@ -196,14 +199,16 @@ export default function MarketPrices() {
             </span>
           )}
           {live?.datasetUpdatedAt && (
-            <span>Agmarknet published <b className="text-slate-800">{localTime(live.datasetUpdatedAt)}</b></span>
+            <span>Prices updated <b className="text-slate-800">{localTime(live.datasetUpdatedAt)}</b></span>
           )}
-          {live?.datasetReports && (
-            <span><b className="text-slate-800">{Number(live.datasetReports).toLocaleString('en-IN')}</b> mandi reports in the latest release</span>
-          )}
-          {live?.lastCheck && <span>Checked {timeAgo(live.lastCheck)}</span>}
-          {obsUpdatedAt > 0 && <span className="text-slate-400">Page updated {timeAgo(new Date(obsUpdatedAt).toISOString())}</span>}
-          {live?.lastRefreshError && <span className="text-rose-700">Last check failed: {live.lastRefreshError}</span>}
+          <TechOnly>
+            {live?.datasetReports && (
+              <span><b className="text-slate-800">{Number(live.datasetReports).toLocaleString('en-IN')}</b> mandi reports in the latest release</span>
+            )}
+            {live?.lastCheck && <span>Checked {timeAgo(live.lastCheck)}</span>}
+            {obsUpdatedAt > 0 && <span className="text-slate-400">Page updated {timeAgo(new Date(obsUpdatedAt).toISOString())}</span>}
+            {live?.lastRefreshError && <span className="text-rose-700">Last check failed: {live.lastRefreshError}</span>}
+          </TechOnly>
           <button
             type="button"
             onClick={() => refreshMutation.mutate()}
@@ -211,7 +216,7 @@ export default function MarketPrices() {
             className="ml-auto btn-secondary !px-3 !py-1.5 !text-[11px] inline-flex items-center gap-1.5 disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshMutation.isPending ? 'animate-spin' : ''}`} />
-            {refreshMutation.isPending ? 'Checking Agmarknet…' : 'Refresh now'}
+            {refreshMutation.isPending ? 'Checking for new prices…' : 'Refresh now'}
           </button>
         </div>
       </div>
@@ -242,9 +247,9 @@ export default function MarketPrices() {
             {forecast?.available !== true
               ? (forecast?.error || 'No market history is available for this commodity.')
               : isTrendBullish
-              ? `Recent modal prices for ${commodity} show a rising trend. If you can store the produce safely, staggering sales may help - but check local mandi rates before deciding.`
+              ? `Recent prices for ${commodity} show a rising trend. If you can store the produce safely, staggering sales may help - but check local mandi rates before deciding.`
               : isTrendBearish
-              ? `Recent modal prices for ${commodity} are easing. Consider staggering sales rather than selling everything at once.`
+              ? `Recent prices for ${commodity} are easing. Consider staggering sales rather than selling everything at once.`
               : `No clear trend in recent ${commodity} prices - the projected change is within normal day-to-day variation.`}
           </p>
           {forecast?.disclaimer && (
@@ -257,7 +262,7 @@ export default function MarketPrices() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-1">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Latest Modal Price</span>
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Today's Price</span>
             <Store className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="text-2xl font-black text-slate-900">
@@ -294,10 +299,10 @@ export default function MarketPrices() {
           </div>
           <div className="text-xs text-slate-500">
             {forecast?.available === true
-              ? `Linear trend on ${forecast.observed_days || forecast.distinct_days} days of observed prices (${forecast.scope || 'All India'})`
+              ? `Based on ${forecast.observed_days || forecast.distinct_days} days of prices (${forecast.scope || 'All India'})`
               : forecast?.preparing
-              ? 'Fetching the last 30 days from Agmarknet; updates automatically'
-              : 'Needs at least 8 days of records'}
+              ? 'Collecting recent prices; this updates by itself'
+              : 'Not enough recent prices for this crop yet'}
           </div>
         </div>
 
@@ -324,7 +329,7 @@ export default function MarketPrices() {
               <span className="text-xs font-normal text-slate-500 lowercase">(observed + 14 days projected)</span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Observed mandi modal prices; the dashed line is a linear-trend projection with a 95% prediction band.
+              Solid line: actual mandi prices. Dashed line: expected prices, with the shaded likely range.
             </p>
           </div>
 

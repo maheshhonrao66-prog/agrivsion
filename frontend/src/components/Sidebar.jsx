@@ -68,10 +68,10 @@ export default function Sidebar({ isOpen, onClose }) {
       ],
     },
     {
-      label: 'Intelligence',
+      label: 'Farming',
       entries: [
         {
-          type: 'group', key: 'cropIntel', title: 'Crop Intelligence', icon: Sprout,
+          type: 'group', key: 'cropIntel', title: 'Crop Planning', icon: Sprout,
           items: [
             { name: 'Crop Recommendation', path: '/crop-intelligence/crop-recommendation', icon: Sprout },
             { name: 'Fertilizer Advisor', path: '/crop-intelligence/fertilizer', icon: FlaskConical },

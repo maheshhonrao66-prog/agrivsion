@@ -5,6 +5,7 @@ import { useFarm } from '../context/FarmContext';
 import { aiService } from '../services/api';
 import MetricCard from '../components/MetricCard';
 import DataSourcePanel from '../components/DataSourcePanel';
+import { TechOnly } from '../hooks/useTechDetails';
 import ErrorAlert from '../components/ErrorAlert';
 import EmptyState from '../components/EmptyState';
 import ResultNotes from '../components/ResultNotes';
@@ -79,12 +80,11 @@ export default function YieldPrediction() {
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
       <div className="page-hero">
         <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-          Production Intelligence
+          Production
         </span>
         <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">Crop Yield Estimate</h1>
         <p className="text-xs text-slate-500 mt-0.5">
-          Leave rainfall, temperature and applied N/P/K blank to use observed weather since sowing and your recorded fertilizer
-          applications. The model only accepts values inside the range it was trained on.
+          Leave rainfall, temperature and fertilizer blank to use the weather at your farm since sowing and the fertilizer you recorded.
         </p>
       </div>
 
@@ -175,7 +175,7 @@ export default function YieldPrediction() {
                 ? `${(result.lower_bound / 100).toFixed(1)} – ${(result.upper_bound / 100).toFixed(1)}`
                 : 'Not available'}
               unit={result.lower_bound != null ? 'q / acre' : ''}
-              subtitle={result.interval_method || 'No interval for this crop'}
+              subtitle={result.lower_bound != null ? 'Most harvests should fall in this range' : 'No range for this crop'}
               icon={BarChart3}
               status="neutral"
             />

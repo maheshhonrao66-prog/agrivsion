@@ -7,6 +7,7 @@ import { aiService } from '../services/api';
 import MetricCard from '../components/MetricCard';
 import ErrorAlert from '../components/ErrorAlert';
 import ResultNotes from '../components/ResultNotes';
+import { TechOnly } from '../hooks/useTechDetails';
 
 const COSTS = [
   ['seed_cost', 'Seeds / nursery (₹)'],
@@ -84,8 +85,8 @@ export default function ProfitAnalysis() {
         </span>
         <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">Profit & Break-even</h1>
         <p className="text-xs text-slate-500 mt-0.5">
-          Enter your own costs, expected yield and selling price. Revenue = yield × price; profit = revenue − costs.
-          The future outlook simulates the next 14 days of live mandi prices and your yield uncertainty to show the chance of profit or loss and when selling pays best.
+          Enter your costs, expected yield and selling price to see your profit. AgriVision also checks the next 14 days of
+          mandi prices to show your chance of profit or loss and the best day to sell.
           {selectedFarmId ? ' Results are saved to the selected farm.' : ' No farm selected, so nothing is saved.'}
         </p>
       </div>
@@ -289,7 +290,9 @@ function FutureOutlook({ outlook, yourPrice }) {
             The price you entered (₹{yourPrice}/kg) is {priceGap > 0 ? 'above' : 'below'} today's market median (₹{today.market_price_per_kg}/kg) by ₹{Math.abs(priceGap).toFixed(2)}/kg; the outlook uses market prices.
           </p>
         )}
-        <p><b>Method:</b> {outlook.method} Yield uncertainty used: ±{outlook.assumptions.yield_uncertainty_pct}%.</p>
+        <TechOnly>
+          <p><b>Method:</b> {outlook.method} Yield uncertainty used: ±{outlook.assumptions.yield_uncertainty_pct}%.</p>
+        </TechOnly>
         <ul className="list-disc pl-4">
           {outlook.limits.map((l) => <li key={l}>{l}</li>)}
         </ul>

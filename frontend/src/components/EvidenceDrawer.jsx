@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { HelpCircle, ChevronDown, ChevronUp, ShieldCheck, Database, Cpu, Calendar, Activity } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import useTechDetails from '../hooks/useTechDetails';
 
 export default function EvidenceDrawer({ evidence }) {
   const [isOpen, setIsOpen] = useState(false);
   const { t } = useLanguage();
+  const showTech = useTechDetails();
 
-  if (!evidence) return null;
+  if (!evidence || !showTech) return null;
 
   return (
     <div className="mt-4 border border-emerald-100 rounded-xl bg-gradient-to-r from-emerald-50/50 to-teal-50/30 overflow-hidden text-sm">

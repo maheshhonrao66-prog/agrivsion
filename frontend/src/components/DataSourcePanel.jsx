@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Database, Cpu, BookOpen, ChevronDown, ChevronUp, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import useTechDetails from '../hooks/useTechDetails';
 
 /**
  * DataSourcePanel - Model & Agronomic Data Provenance Panel
@@ -20,6 +21,8 @@ export default function DataSourcePanel({
   className = '',
 }) {
   const [isOpen, setIsOpen] = useState(initiallyOpen);
+  const showTech = useTechDetails();
+  if (!showTech) return null;
 
   return (
     <div className={`bg-slate-50/70 border border-slate-200/80 rounded-xl overflow-hidden ${className}`}>

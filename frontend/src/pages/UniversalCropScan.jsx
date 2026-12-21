@@ -14,6 +14,7 @@ import AnalysisProgress from '../components/AnalysisProgress';
 import ConfidenceIndicator from '../components/ConfidenceIndicator';
 import StatusBadge from '../components/StatusBadge';
 import DataSourcePanel from '../components/DataSourcePanel';
+import { TechOnly } from '../hooks/useTechDetails';
 import BoundingBoxOverlay from '../components/BoundingBoxOverlay';
 import ErrorAlert from '../components/ErrorAlert';
 import EmptyState from '../components/EmptyState';
@@ -74,16 +75,18 @@ export default function UniversalCropScan() {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                Computer Vision Diagnostic Workspace
+                Crop health
               </span>
-              <span className="text-slate-300">•</span>
-              <span className="text-xs text-slate-500 font-mono">Leaf classifier + vegetation cover</span>
+              <TechOnly>
+                <span className="text-slate-300">•</span>
+                <span className="text-xs text-slate-500 font-mono">Leaf classifier + pest classifier + vegetation cover</span>
+              </TechOnly>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">
               Crop Photo Check
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              One photo runs the leaf-disease classifier, the insect-pest classifier and the green-cover estimate.
+              One photo checks for leaf disease, insect pests and how green your field is.
             </p>
           </div>
 
@@ -149,7 +152,7 @@ export default function UniversalCropScan() {
           currentStep={2}
           steps={[
             'Checking image quality',
-            'Running the leaf-disease classifier (38 classes)',
+            'Checking the leaf for disease',
             'Estimating green vegetation cover',
           ]}
         />
@@ -210,7 +213,7 @@ export default function UniversalCropScan() {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Leaf classifier result
+                      Leaf check
                     </span>
                     <StatusBadge
                       status={result.statusBadge || (result.scanType === 'healthy' ? 'healthy' : 'attention')}
@@ -228,7 +231,7 @@ export default function UniversalCropScan() {
               {result.confidencePct !== undefined && result.confidencePct !== null && <div className="w-full sm:w-48">
                 <ConfidenceIndicator
                   score={result.confidencePct / 100}
-                  label="Diagnostic Certainty"
+                  label="How sure"
                 />
               </div>}
             </div>
@@ -305,7 +308,7 @@ export default function UniversalCropScan() {
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                         <Leaf className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Green cover (heuristic)</span>
+                        <span>Green cover</span>
                       </span>
                       <StatusBadge
                         status={subAnalyses.weed?.status === 'success' ? 'healthy' : 'monitor'}

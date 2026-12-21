@@ -12,6 +12,7 @@ import { aiService } from '../services/api';
 import MetricCard from '../components/MetricCard';
 import StatusBadge from '../components/StatusBadge';
 import DataSourcePanel from '../components/DataSourcePanel';
+import { TechOnly } from '../hooks/useTechDetails';
 import AnalysisProgress from '../components/AnalysisProgress';
 import ErrorAlert from '../components/ErrorAlert';
 import ResultNotes from '../components/ResultNotes';
@@ -78,16 +79,18 @@ export default function CropRecommendation() {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                Crop Intelligence Suite
+                Crop planning
               </span>
-              <span className="text-slate-300">•</span>
-              <span className="text-xs text-slate-500 font-mono">Random forest classifier</span>
+              <TechOnly>
+                <span className="text-slate-300">•</span>
+                <span className="text-xs text-slate-500 font-mono">Random forest classifier · public 22-crop dataset</span>
+              </TechOnly>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">
               Crop Recommendation
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Ranks crops whose training examples best match your soil test and climate. Leave temperature and humidity blank to use live weather at {selectedFarm?.name || 'your farm'}. The model was trained on a public crop-recommendation dataset, so treat the ranking as a starting point and check with local advisers.
+              Suggests crops that suit your soil and climate. Leave temperature and humidity blank to use today's weather at {selectedFarm?.name || 'your farm'}. Treat it as a starting point and check with your local agriculture officer.
             </p>
           </div>
 
@@ -105,9 +108,9 @@ export default function CropRecommendation() {
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-5">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-            <span>Soil Nutrients & Microclimatic Parameters</span>
+            <span>Soil & Climate</span>
           </h2>
-          <span className="text-xs text-slate-400">Enter measured values; ranges shown are what the model was trained on</span>
+          <span className="text-xs text-slate-400">Enter values from your soil test report</span>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -267,9 +270,9 @@ export default function CropRecommendation() {
           title="Ranking crops"
           currentStep={2}
           steps={[
-            'Checking inputs against the training range',
-            'Filling temperature and humidity from live weather if blank',
-            'Running the random forest and ranking crops',
+            'Checking your soil values',
+            'Adding today\'s weather at your farm',
+            'Finding the crops that suit your field',
           ]}
         />
       )}

@@ -5,6 +5,7 @@ import { useFarm } from '../context/FarmContext';
 import { aiService, systemService } from '../services/api';
 import ImageUploader from '../components/ImageUploader';
 import ErrorAlert from '../components/ErrorAlert';
+import useTechDetails from '../hooks/useTechDetails';
 
 const SCOUTING_STEPS = [
   'Walk the field in a W pattern and inspect 10–20 plants, including leaf undersides and growing tips.',
@@ -39,7 +40,8 @@ function Candidates({ items }) {
 }
 
 function ModelNote({ metrics, limitations }) {
-  if (!metrics) return null;
+  const showTech = useTechDetails();
+  if (!metrics || !showTech) return null;
   return (
     <div className="text-[11px] text-slate-500 border-t border-slate-100 pt-3 space-y-1">
       <p>
@@ -114,7 +116,7 @@ export default function PestDetection() {
           <Bug className="w-6 h-6 text-slate-500" /> Insect Pest Identification
         </h1>
         <p className="text-xs text-slate-500 mt-1">
-          Upload a close-up photo of an insect. The model recognises 102 common crop pests and gives integrated pest management (IPM) advice for its group.
+          Take a clear close-up photo of one insect. AgriVision names the pest and tells you how to control it.
         </p>
       </div>
 
@@ -122,7 +124,7 @@ export default function PestDetection() {
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 text-xs text-amber-950 flex items-start gap-2">
           <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
           <p>
-            Automatic pest identification is <strong>not available</strong> on this server right now (the pest model or the ML service is not loaded).
+            Pest identification is <strong>not available</strong> right now. Please try again later.
             Use the scouting steps below, or ask the assistant about a pest by name.
           </p>
         </div>

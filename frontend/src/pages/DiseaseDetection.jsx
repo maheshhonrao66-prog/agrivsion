@@ -12,6 +12,7 @@ import AnalysisProgress from '../components/AnalysisProgress';
 import ConfidenceIndicator from '../components/ConfidenceIndicator';
 import StatusBadge from '../components/StatusBadge';
 import DataSourcePanel from '../components/DataSourcePanel';
+import { TechOnly } from '../hooks/useTechDetails';
 import ErrorAlert from '../components/ErrorAlert';
 import EmptyState from '../components/EmptyState';
 
@@ -92,16 +93,18 @@ export default function DiseaseDetection() {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                Leaf Pathology Diagnostic Suite
+                Crop health
               </span>
-              <span className="text-slate-300">•</span>
-              <span className="text-xs text-slate-500 font-mono">EfficientNet-B0 leaf classifier</span>
+              <TechOnly>
+                <span className="text-slate-300">•</span>
+                <span className="text-xs text-slate-500 font-mono">EfficientNet-B0 leaf classifier · PlantVillage, 38 classes</span>
+              </TechOnly>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">
-              Crop Foliage Disease & Pathogen Detection
+              Leaf Disease Check
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Classifies a close-up photo of a single leaf into 38 crop/disease classes (apple, cherry, corn, grape, orange, peach, pepper, potato, squash, strawberry, tomato and others). Other crops are not covered. The model was trained on lab photos; field photos are less reliable.
+              Take a clear close-up photo of one leaf. Works for apple, cherry, corn, grape, orange, peach, pepper, potato, squash, strawberry and tomato. Best with a single leaf against a plain background.
             </p>
           </div>
         </div>
@@ -132,7 +135,7 @@ export default function DiseaseDetection() {
               className="px-6 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold shadow-xs transition-colors flex items-center gap-2"
             >
               <Camera className="w-4 h-4" />
-              <span>Analyze Leaf Pathology</span>
+              <span>Check this leaf</span>
             </button>
           </div>
         )}
@@ -145,7 +148,7 @@ export default function DiseaseDetection() {
           currentStep={2}
           steps={[
             'Checking the image is a usable leaf photo',
-            'Running the EfficientNet-B0 classifier',
+            'Identifying the disease',
             'Looking up management guidance for the result',
           ]}
         />

@@ -46,7 +46,7 @@ function ProtectedRoute({ children }) {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <LoadingSpinner message="Authenticating AgriVision AI Precision Platform..." />
+        <LoadingSpinner message="Loading AgriVision…" />
       </div>
     );
   }

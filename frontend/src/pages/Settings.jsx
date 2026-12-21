@@ -11,6 +11,7 @@ import { useFarm } from '../context/FarmContext';
 import { useTheme } from '../context/ThemeContext';
 import { aiService } from '../services/api';
 import DataSourcePanel from '../components/DataSourcePanel';
+import useTechDetails, { setTechDetails } from '../hooks/useTechDetails';
 import LoadingSpinner from '../components/LoadingSpinner';
 
 const PREFS_KEY = 'agrivision_prefs';
@@ -30,6 +31,7 @@ export default function Settings() {
   const [alertIrrigation, setAlertIrrigation] = useState(saved.alertIrrigation ?? true);
   const [preferredMandi, setPreferredMandi] = useState(saved.preferredMandi ?? '');
   const [showModelRegistry, setShowModelRegistry] = useState(false);
+  const showTech = useTechDetails();
   const [saveFeedback, setSaveFeedback] = useState(false);
 
   const { data: registryData, isLoading: isLoadingRegistry } = useQuery({
@@ -274,7 +276,27 @@ export default function Settings() {
         </div>
       </div>
 
-      {/* 5. Model Registry & Technical Transparency */}
+      {/* 5. Technical details switch */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 transition-colors">
+        <label className="flex items-start justify-between gap-4 cursor-pointer">
+          <span>
+            <span className="block text-sm font-bold text-slate-900 dark:text-white">Show technical details</span>
+            <span className="block text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Shows model names, data sources and test scores on each page. Most farmers can leave this off.
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={showTech}
+            onChange={(e) => setTechDetails(e.target.checked)}
+            className="mt-1 w-5 h-5 accent-emerald-700 shrink-0"
+          />
+        </label>
+      </div>
+
+      {/* 6. Model Registry (technical) */}
+      {showTech && (
       <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 transition-colors">
         <button
           type="button"
@@ -283,7 +305,7 @@ export default function Settings() {
         >
           <div className="flex items-center gap-2">
             <Cpu className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-            <span>AI Model Governance & Accuracy Audit Registry</span>
+            <span>Models and accuracy scores</span>
           </div>
           {showModelRegistry ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </button>
@@ -331,6 +353,7 @@ export default function Settings() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

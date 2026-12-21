@@ -12,8 +12,8 @@ import InstallAppButton from './InstallApp';
 
 // Section / page label for the current route (display only).
 const ROUTE_LABELS = [
-  ['/crop-intelligence/crop', ['Crop Intelligence', 'Crop Recommendation']],
-  ['/crop-intelligence/fert', ['Crop Intelligence', 'Fertilizer Advisor']],
+  ['/crop-intelligence/crop', ['Crop Planning', 'Crop Recommendation']],
+  ['/crop-intelligence/fert', ['Crop Planning', 'Fertilizer Advisor']],
   ['/crop-health/scan', ['Crop Health', 'Unified Crop Scan']],
   ['/crop-health/disease', ['Crop Health', 'Disease Detection']],
   ['/crop-health/pest', ['Crop Health', 'Pest Identification']],

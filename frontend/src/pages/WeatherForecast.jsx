@@ -13,6 +13,7 @@ import { aiService } from '../services/api';
 import { useFarm } from '../context/FarmContext';
 import LoadingSpinner from '../components/LoadingSpinner';
 import DataSourcePanel from '../components/DataSourcePanel';
+import { TechOnly } from '../hooks/useTechDetails';
 
 const POPULAR_AGRO_REGIONS = [
   { name: 'Pune (Maharashtra)', lat: 18.5204, lon: 73.8567 },
@@ -171,16 +172,18 @@ export default function WeatherForecast() {
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 border border-emerald-200">
                 <Compass className="w-3 h-3" />
-                Agro-Meteorological Intelligence
+                Farm weather
               </span>
-              <span className="text-slate-300">•</span>
-              <span className="text-xs text-slate-500 font-mono">Open-Meteo High-Resolution NWP</span>
+              <TechOnly>
+                <span className="text-slate-300">•</span>
+                <span className="text-xs text-slate-500 font-mono">Open-Meteo NWP · FAO-56 ET₀</span>
+              </TechOnly>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 mt-1 tracking-tight">
-              7-Day Precision Agricultural Weather Forecast
+              7-Day Weather Forecast
             </h1>
             <p className="text-xs text-slate-500 mt-0.5 max-w-xl">
-              7-day forecast from Open-Meteo with spraying, irrigation (rain vs FAO-56 reference evapotranspiration) and heat/cold guidance.
+              Weather for your farm with advice on when to spray, whether to irrigate, and heat or cold warnings.
             </p>
           </div>
 
@@ -309,8 +312,7 @@ export default function WeatherForecast() {
 
       {isLoading ? (
         <div className="py-20 flex flex-col items-center justify-center space-y-3">
-          <LoadingSpinner message="Querying live Open-Meteo numerical weather satellites..." />
-          <p className="text-xs text-slate-400">Aggregating 7-day high-resolution meteorological models</p>
+          <LoadingSpinner message="Getting the latest weather for your farm…" />
         </div>
       ) : isError || !current ? (
         <div className="p-8 bg-white rounded-3xl border border-slate-200 text-center space-y-3 shadow-sm">
@@ -609,10 +611,10 @@ export default function WeatherForecast() {
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-emerald-600" />
-                <span>Complete 7-Day Agronomic Forecast Outlook</span>
+                <span>Next 7 days</span>
               </h3>
               <span className="text-xs font-semibold text-slate-500">
-                Updated hourly from Open-Meteo
+                Updated every hour
               </span>
             </div>
 

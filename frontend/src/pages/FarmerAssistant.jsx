@@ -284,7 +284,7 @@ export default function FarmerAssistant() {
               <div className="min-w-0">
                 <h1 className="text-base font-bold text-slate-900 dark:text-white leading-tight">AI Farmer Assistant</h1>
                 <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                  Uses your farm's soil records, Open-Meteo weather and APMC mandi rates when available
+                  Ask anything about farming. Uses your farm's soil, weather and mandi prices.
                 </p>
               </div>
             </div>

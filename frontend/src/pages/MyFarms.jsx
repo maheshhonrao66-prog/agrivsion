@@ -267,7 +267,7 @@ export default function MyFarms() {
               onClick={() => {
                 refetchFarms();
                 refetchContext();
-                showNotification('Refreshed farm telemetry.');
+                showNotification('Farm data refreshed.');
               }}
               className="p-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 rounded-lg shadow-xs transition-colors"
               title="Refresh Data"
