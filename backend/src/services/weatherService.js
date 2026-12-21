@@ -2,6 +2,7 @@ const axios = require('axios');
 const db = require('../db');
 const config = require('../config');
 const cacheService = require('./cacheService');
+const geocodingService = require('./geocodingService');
 
 const DAY_MS = 86400000;
 const isoDate = (d) => new Date(d).toISOString().slice(0, 10);
@@ -14,12 +15,21 @@ class WeatherService {
    */
   async resolveFarm(farmId) {
     const res = await db.query(
-      `SELECT f.id, f.name, f.latitude, f.longitude, l.district, l.state
+      `SELECT f.id, f.name, f.location_name, f.latitude, f.longitude, l.district, l.state, l.village
          FROM farms f LEFT JOIN farm_locations l ON l.farm_id = f.id
         WHERE f.id = $1`,
       [farmId]
     );
-    return res.rows[0] || null;
+    const farm = res.rows[0] || null;
+    // Farms saved without GPS get coordinates from their village/district/state.
+    if (farm && (farm.latitude == null || farm.longitude == null)) {
+      try {
+        await geocodingService.ensureFarmCoordinates(farm, { village: farm.village, district: farm.district, state: farm.state });
+      } catch (err) {
+        console.warn('[WeatherService] Could not locate farm:', err.message);
+      }
+    }
+    return farm;
   }
 
   /**
@@ -43,7 +53,9 @@ class WeatherService {
 
     if (lat == null || lon == null || Number.isNaN(lat) || Number.isNaN(lon)
       || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
-      return this.getUnavailableWeather('No valid coordinates available. Add the farm location or pass latitude/longitude.');
+      return this.getUnavailableWeather(farmId
+        ? 'Could not find this farm on the map from its village/district/state. Edit the farm under My Farms and use the GPS button, or check the district spelling.'
+        : 'No location selected. Choose a farm, search a village or district, or use GPS.');
     }
     resolvedName = resolvedName || `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
 
@@ -52,18 +64,25 @@ class WeatherService {
     if (cached) return { ...cached, current: { ...cached.current, locationName: resolvedName, farmName: resolvedName } };
 
     try {
-      const response = await axios.get(`${config.weatherApi.baseUrl}/forecast`, {
-        params: {
-          latitude: lat,
-          longitude: lon,
-          current: 'temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,uv_index,surface_pressure',
-          hourly: 'temperature_2m,relative_humidity_2m,precipitation_probability,weather_code,wind_speed_10m',
-          daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,uv_index_max,et0_fao_evapotranspiration,sunrise,sunset',
-          timezone: 'auto',
-          forecast_days: 7,
-        },
-        timeout: 8000,
-      });
+      // One retry: a slow or dropped connection should not blank the forecast.
+      const fetchForecast = (params) => axios.get(`${config.weatherApi.baseUrl}/forecast`, { params, timeout: 12000 });
+      const params = {
+        latitude: lat,
+        longitude: lon,
+        current: 'temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,uv_index,surface_pressure',
+        hourly: 'temperature_2m,relative_humidity_2m,precipitation_probability,weather_code,wind_speed_10m',
+        daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,uv_index_max,et0_fao_evapotranspiration,sunrise,sunset',
+        timezone: 'auto',
+        forecast_days: 7,
+      };
+      let response;
+      try {
+        response = await fetchForecast(params);
+      } catch (firstErr) {
+        if (firstErr.response && firstErr.response.status < 500) throw firstErr;
+        console.warn(`[WeatherService] Open-Meteo attempt failed (${firstErr.message}); retrying once.`);
+        response = await fetchForecast(params);
+      }
       const data = response.data;
       if (!data.current || data.current.temperature_2m == null) {
         return this.getUnavailableWeather('Weather provider response is missing current conditions.');

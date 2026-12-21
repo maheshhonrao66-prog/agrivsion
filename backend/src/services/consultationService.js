@@ -1102,7 +1102,9 @@ class ConsultationService {
     // ---------------------------------------------------------
     // OPTIONAL: LLM rephrasing. The grounded draft is kept unless the rewrite preserves every number.
     // ---------------------------------------------------------
-    if (!generated && llmService.isConfigured() && !imageFile && message && responseText) {
+    // Doses, spray rates and mandi prices are shown exactly as the engines produced them.
+    const exactAnswer = ['INTENT_FERTILIZER', 'INTENT_PEST', 'INTENT_DISEASE', 'INTENT_MARKET'].includes(intent);
+    if (!generated && !exactAnswer && llmService.isConfigured() && !imageFile && message && responseText) {
       try {
         const history = farmId ? (await this.getConversationHistory(farmId, 6)).map((m) => ({ role: m.role, content: m.content })) : [];
         const llm = await llmService.generateResponse({

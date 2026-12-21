@@ -2,6 +2,7 @@ const aiOrchestrator = require('../services/aiOrchestrator');
 const decisionEngine = require('../services/decisionEngine');
 const consultationService = require('../services/consultationService');
 const weatherService = require('../services/weatherService');
+const geocodingService = require('../services/geocodingService');
 const marketService = require('../services/marketService');
 const profitService = require('../services/profitService');
 const storageService = require('../services/storageService');
@@ -274,6 +275,19 @@ async function getWeather(req, res, next) {
   }
 }
 
+/** Indian villages/towns/districts matching ?q=, for picking a weather location. */
+async function searchPlaces(req, res, next) {
+  try {
+    const q = String(req.query.q || '').trim().slice(0, 80);
+    if (q.length < 2) return res.status(400).json({ success: false, error: 'Type at least 2 letters of a village, town or district.' });
+    const places = await geocodingService.searchPlaces(q);
+    res.json({ success: true, places, source: 'Open-Meteo geocoding (GeoNames)' });
+  } catch (err) {
+    if (err.isAxiosError) return res.status(503).json({ success: false, error: 'Place search is temporarily unavailable. Try again or use GPS.' });
+    next(err);
+  }
+}
+
 async function getMarketObservations(req, res, next) {
   try {
     const { commodity, state, limit } = req.query;
@@ -332,6 +346,7 @@ module.exports = {
   getModelRegistry,
   getAdminOverview,
   getWeather,
+  searchPlaces,
   getMarketObservations,
   getMarketForecast,
   calculateProfit,

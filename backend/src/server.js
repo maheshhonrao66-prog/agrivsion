@@ -2,6 +2,7 @@ const app = require('./app');
 const config = require('./config');
 const db = require('./db');
 const marketService = require('./services/marketService');
+const geocodingService = require('./services/geocodingService');
 
 async function startServer() {
   try {
@@ -13,6 +14,10 @@ async function startServer() {
     });
 
     marketService.startBackgroundRefresh();
+    // Farms saved before location lookup existed get coordinates from their village/district.
+    setTimeout(() => {
+      geocodingService.backfillMissingFarms().catch((err) => console.warn('[Geocoding] Backfill failed:', err.message));
+    }, 3000).unref();
 
     let shuttingDown = false;
     const shutdown = async (signal) => {

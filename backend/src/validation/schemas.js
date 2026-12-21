@@ -32,8 +32,9 @@ const updateProfileSchema = z.object({
 const createFarmSchema = z.object({
   name: z.string().trim().min(2, 'Farm name is required').max(255),
   location_name: z.string().trim().min(2, 'Location name is required').max(255),
-  latitude: reqNum('Latitude is required (use the map/GPS button)').pipe(z.number().min(-90).max(90)),
-  longitude: reqNum('Longitude is required (use the map/GPS button)').pipe(z.number().min(-180).max(180)),
+  // Optional: when GPS is not given, the server finds the farm from its village/district/state.
+  latitude: optRangeNum(-90, 90),
+  longitude: optRangeNum(-180, 180),
   farm_size_acres: reqNum('Farm size (acres) is required').pipe(z.number().positive('Farm size must be greater than 0').max(100000)),
   soil_type: z.string().trim().min(1, 'Soil type is required').max(64),
   irrigation_type: z.string().trim().min(1, 'Irrigation type is required').max(64),

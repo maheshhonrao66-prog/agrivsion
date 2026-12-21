@@ -719,19 +719,19 @@ export default function MyFarms() {
 
               <div className="p-3 rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/50 dark:bg-emerald-950/30 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-700 dark:text-slate-300 uppercase">Farm location (GPS)</span>
+                  <span className="font-bold text-slate-700 dark:text-slate-300 uppercase">Farm location (GPS, optional)</span>
                   <button type="button" onClick={() => fillFromGps(setFarmForm)} disabled={gpsBusy}
                     className="px-2.5 py-1 bg-emerald-700 text-white rounded-md font-semibold flex items-center gap-1 disabled:opacity-50">
                     <MapPin className="w-3.5 h-3.5" /> {gpsBusy ? 'Locating...' : 'Use my location'}
                   </button>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <input type="number" step="any" min="-90" max="90" required placeholder="Latitude" value={farmForm.latitude}
+                  <input type="number" step="any" min="-90" max="90" placeholder="Latitude" value={farmForm.latitude}
                     onChange={(e) => setFarmForm({ ...farmForm, latitude: e.target.value })} className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs" />
-                  <input type="number" step="any" min="-180" max="180" required placeholder="Longitude" value={farmForm.longitude}
+                  <input type="number" step="any" min="-180" max="180" placeholder="Longitude" value={farmForm.longitude}
                     onChange={(e) => setFarmForm({ ...farmForm, longitude: e.target.value })} className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs" />
                 </div>
-                <p className="text-[10px] text-slate-500">Stand on the field and tap the button, or copy coordinates from a map app. Weather and harvest timing use this point.</p>
+                <p className="text-[10px] text-slate-500">Leave blank and the farm is found from its village and district. For the exact field position, stand on the field and tap the button.</p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -870,19 +870,19 @@ export default function MyFarms() {
 
               <div className="p-3 rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/50 dark:bg-emerald-950/30 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-700 dark:text-slate-300 uppercase">Farm location (GPS)</span>
+                  <span className="font-bold text-slate-700 dark:text-slate-300 uppercase">Farm location (GPS, optional)</span>
                   <button type="button" onClick={() => fillFromGps(setEditFarmForm)} disabled={gpsBusy}
                     className="px-2.5 py-1 bg-emerald-700 text-white rounded-md font-semibold flex items-center gap-1 disabled:opacity-50">
                     <MapPin className="w-3.5 h-3.5" /> {gpsBusy ? 'Locating...' : 'Use my location'}
                   </button>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <input type="number" step="any" min="-90" max="90" required placeholder="Latitude" value={editFarmForm.latitude}
+                  <input type="number" step="any" min="-90" max="90" placeholder="Latitude" value={editFarmForm.latitude}
                     onChange={(e) => setEditFarmForm({ ...editFarmForm, latitude: e.target.value })} className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs" />
-                  <input type="number" step="any" min="-180" max="180" required placeholder="Longitude" value={editFarmForm.longitude}
+                  <input type="number" step="any" min="-180" max="180" placeholder="Longitude" value={editFarmForm.longitude}
                     onChange={(e) => setEditFarmForm({ ...editFarmForm, longitude: e.target.value })} className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg text-xs" />
                 </div>
-                <p className="text-[10px] text-slate-500">Stand on the field and tap the button, or copy coordinates from a map app. Weather and harvest timing use this point.</p>
+                <p className="text-[10px] text-slate-500">Leave blank and the farm is found from its village and district. For the exact field position, stand on the field and tap the button.</p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

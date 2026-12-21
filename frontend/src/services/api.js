@@ -127,6 +127,7 @@ export const aiService = {
     }
     return api.get('/ai/weather', { params: farmIdOrParams || queryParams });
   },
+  searchPlaces: (q) => api.get('/ai/places', { params: { q } }),
   getMarketObservations: (commodity, state) => api.get('/ai/market/observations', { params: { commodity, state } }),
   getMarketForecast: (commodity) => api.get(`/ai/market/forecast/${commodity}`),
   calculateProfit: (params) => api.post('/ai/profit/calculate', params),

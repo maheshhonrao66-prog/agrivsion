@@ -133,9 +133,9 @@ async function main() {
   });
 
   // ---------------- farms
-  await test('farm creation requires coordinates (no invented location)', async () => {
+  await test('farm without GPS in an unknown place is refused (no invented location)', async () => {
     const r = await api.post('/api/farms', {
-      name: 'No Coords', location_name: 'Somewhere', farm_size_acres: 2, soil_type: 'Black', irrigation_type: 'Drip', state: 'Maharashtra', district: 'Pune',
+      name: 'No Coords', location_name: 'Qzxv', farm_size_acres: 2, soil_type: 'Black', irrigation_type: 'Drip', state: 'Maharashtra', district: 'Qwertyabad',
     }, auth(token));
     expectStatus(r, 400);
   });
@@ -152,6 +152,47 @@ async function main() {
     const cycles = await api.get(`/api/farms/${farmId}/crop-cycles`, auth(token));
     assert(soil.data.soilRecords.length === 0, 'soil records were auto-created');
     assert(cycles.data.cropCycles.length === 0, 'crop cycles were auto-created');
+  });
+
+  // Farms across India without GPS are located from village/district/state.
+  const geoFarms = [
+    { location_name: 'Baramati', district: 'Pune', state: 'Maharashtra', lat: 18.15, lon: 74.58 },
+    { location_name: 'Shirur', district: 'Pune', state: 'Maharashtra', lat: 18.83, lon: 74.37, tol: 0.6 }, // not Shirur, Karnataka
+    { location_name: 'Farm plot', district: 'Ludhiana', state: 'Punjab', lat: 30.91, lon: 75.85 },
+    { location_name: 'Farm plot', district: 'Kallakurichi', state: 'Tamil Nadu', lat: 11.73, lon: 78.96 },
+    { location_name: 'Farm plot', district: 'Mayurbhanj', state: 'Orissa', lat: 21.93, lon: 86.73, tol: 0.8 }, // old state name
+  ];
+  const geoFarmIds = [];
+  await test('farm without GPS is located from village/district in any state', async () => {
+    for (const g of geoFarms) {
+      const r = await api.post('/api/farms', {
+        name: `Geo ${g.district}`, location_name: g.location_name, farm_size_acres: 1, soil_type: 'Black',
+        irrigation_type: 'Rainfed', state: g.state, district: g.district,
+      }, auth(token));
+      expectStatus(r, 201);
+      const f = r.data.farm;
+      const tol = g.tol || 0.3;
+      assert(Math.abs(Number(f.latitude) - g.lat) < tol && Math.abs(Number(f.longitude) - g.lon) < tol,
+        `${g.location_name}, ${g.district}: got ${f.latitude},${f.longitude}`);
+      geoFarmIds.push(f.id);
+    }
+  });
+
+  await test('weather works for a farm located from its district', async () => {
+    const r = await api.get(`/api/ai/weather/${geoFarmIds[2]}`, auth(token));
+    expectStatus(r, 200);
+    assert(r.data.weather.status === 'ANALYSIS_COMPLETE', r.data.weather.message);
+    assert(r.data.weather.dailyForecast.length === 7, 'expected a 7-day forecast');
+  });
+
+  await test('place search finds Indian villages and districts', async () => {
+    const r = await api.get('/api/ai/places', { params: { q: 'Nandurbar' }, ...auth(token) });
+    expectStatus(r, 200);
+    assert(r.data.places.some((p) => /Maharashtra/.test(p.state || '')), JSON.stringify(r.data.places).slice(0, 200));
+  });
+
+  await test('clean up located farms', async () => {
+    for (const id of geoFarmIds) expectStatus(await api.delete(`/api/farms/${id}`, auth(token)), 200);
   });
 
   // ---------------- ownership (IDOR)

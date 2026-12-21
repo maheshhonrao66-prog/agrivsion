@@ -43,6 +43,7 @@ router.get('/admin/overview', authenticateToken, requireRoles('admin'), predicti
 // Coordinate lookups are public; farm-linked lookups require the owner (checked in the controller).
 router.get('/weather', optionalAuth, predictionController.getWeather);
 router.get('/weather/:farmId', optionalAuth, predictionController.getWeather);
+router.get('/places', optionalAuth, predictionController.searchPlaces);
 
 router.get('/market/observations', authenticateToken, predictionController.getMarketObservations);
 router.get('/market/forecast/:commodity', authenticateToken, predictionController.getMarketForecast);

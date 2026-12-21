@@ -2,6 +2,8 @@ const { v4: uuidv4 } = require('uuid');
 const db = require('../db');
 const farmContextService = require('../services/farmContextService');
 const { assertCropCycleInFarm } = require('../middleware/auth');
+const { HttpError } = require('../middleware/errorHandler');
+const geocodingService = require('../services/geocodingService');
 
 async function loadFarmWithLocation(farmId) {
   const farm = (await db.query('SELECT * FROM farms WHERE id = $1', [farmId])).rows[0];
@@ -16,8 +18,22 @@ async function loadFarmWithLocation(farmId) {
  */
 async function createFarm(req, res, next) {
   try {
-    const b = req.body;
+    const b = { ...req.body };
     const farmId = `farm-${uuidv4()}`;
+    let locatedFrom = null;
+    if ((b.latitude == null) !== (b.longitude == null)) {
+      throw new HttpError(400, 'Give both latitude and longitude, or leave both empty.');
+    }
+    if (b.latitude == null) {
+      const found = await geocodingService.locate({ village: b.village || b.location_name, district: b.district, state: b.state });
+      if (!found) {
+        throw new HttpError(400, `Could not find "${[b.village || b.location_name, b.district, b.state].filter(Boolean).join(', ')}" on the map. `
+          + 'Check the district and state spelling, or use the GPS button to add the farm location.');
+      }
+      b.latitude = found.latitude;
+      b.longitude = found.longitude;
+      locatedFrom = found;
+    }
     await db.transaction(async (tx) => {
       const existing = await tx.query('SELECT COUNT(*)::int AS count FROM farms WHERE user_id = $1', [req.user.id]);
       const isPrimary = (existing.rows[0]?.count || 0) === 0;
@@ -35,7 +51,9 @@ async function createFarm(req, res, next) {
     });
     res.status(201).json({
       success: true,
-      message: 'Farm created. Add a soil test and a crop cycle to enable recommendations.',
+      message: 'Farm created. Add a soil test and a crop cycle to enable recommendations.'
+        + (locatedFrom ? ` Location found from the ${locatedFrom.precision} (${locatedFrom.label}); use GPS for the exact field position.` : ''),
+      located_from: locatedFrom,
       farm: await loadFarmWithLocation(farmId),
     });
   } catch (err) {
@@ -98,6 +116,16 @@ async function updateFarm(req, res, next) {
         }
       }
     });
+    // A farm still without coordinates is located from its village/district/state now.
+    const updated = await loadFarmWithLocation(farmId);
+    if (updated && (updated.latitude == null || updated.longitude == null)) {
+      try {
+        await geocodingService.ensureFarmCoordinates(updated, updated.location
+          ? { ...updated.location, village: updated.location.village || updated.location_name } : null);
+      } catch (err) {
+        console.warn('[Farms] Could not locate farm:', err.message);
+      }
+    }
     res.json({ success: true, message: 'Farm updated successfully', farm: await loadFarmWithLocation(farmId) });
   } catch (err) {
     next(err);

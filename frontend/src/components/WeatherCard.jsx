@@ -33,8 +33,11 @@ export default function WeatherCard({ weather, isLoading = false, className = ''
         <CloudSun className="w-8 h-8 text-slate-300 mx-auto" />
         <div className="text-xs font-semibold text-slate-700">Live weather unavailable</div>
         <p className="text-[11px] text-slate-400 max-w-xs mx-auto">
-          {weather?.message || 'Add the farm location (latitude and longitude) to see the forecast.'}
+          {weather?.message || 'Select a farm, or add one under My Farms (village and district are enough).'}
         </p>
+        <Link to="/weather" className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline">
+          Check weather for any place in India <ArrowRight className="w-3 h-3" />
+        </Link>
       </div>
     );
   }

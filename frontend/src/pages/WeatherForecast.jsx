@@ -26,27 +26,51 @@ const POPULAR_AGRO_REGIONS = [
 ];
 
 export default function WeatherForecast() {
-  const { selectedFarmId, selectedFarm, farms } = useFarm();
+  const { selectedFarmId, farms } = useFarm();
 
-  const [activeLocationType, setActiveLocationType] = useState('farm'); // 'farm' | 'gps' | 'preset'
+  const [activeLocationType, setActiveLocationType] = useState('farm'); // 'farm' | 'gps' | 'preset' | 'search'
   const [customCoords, setCustomCoords] = useState(null);
+  // Farm whose weather is shown. Asked for by id, so the server can locate a farm
+  // saved without GPS from its village/district/state.
+  const [farmTarget, setFarmTarget] = useState(null);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsError, setGpsError] = useState(null);
   const [activeChartTab, setActiveChartTab] = useState('temp'); // 'temp' | 'rain' | 'hourly'
+  const [placeQuery, setPlaceQuery] = useState('');
+  const [debouncedPlace, setDebouncedPlace] = useState('');
 
-  // Initialize coords from selected farm if available
+  // Start with the selected farm.
   useEffect(() => {
-    if (selectedFarm?.latitude != null && selectedFarm?.longitude != null) {
-      setCustomCoords({
-        lat: parseFloat(selectedFarm.latitude),
-        lon: parseFloat(selectedFarm.longitude),
-        name: selectedFarm.district ? `${selectedFarm.name} (${selectedFarm.district})` : selectedFarm.name,
-      });
+    if (selectedFarmId) {
+      setFarmTarget(selectedFarmId);
+      setCustomCoords(null);
       setActiveLocationType('farm');
     } else {
-      setCustomCoords(null);
+      setFarmTarget(null);
     }
-  }, [selectedFarm]);
+  }, [selectedFarmId]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedPlace(placeQuery.trim()), 350);
+    return () => clearTimeout(t);
+  }, [placeQuery]);
+
+  const { data: placesData, isFetching: placesLoading, isError: placesError } = useQuery({
+    queryKey: ['places', debouncedPlace],
+    queryFn: () => aiService.searchPlaces(debouncedPlace),
+    enabled: debouncedPlace.length >= 2,
+    staleTime: 24 * 3600 * 1000,
+  });
+  const places = placesData?.places || [];
+
+  const handleSelectPlace = (p) => {
+    setGpsError(null);
+    setFarmTarget(null);
+    setCustomCoords({ lat: p.latitude, lon: p.longitude, name: p.label });
+    setActiveLocationType('search');
+    setPlaceQuery('');
+    setDebouncedPlace('');
+  };
 
   // Request browser GPS
   const handleUseGps = () => {
@@ -58,6 +82,7 @@ export default function WeatherForecast() {
     setGpsError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        setFarmTarget(null);
         setCustomCoords({
           lat: pos.coords.latitude,
           lon: pos.coords.longitude,
@@ -75,6 +100,7 @@ export default function WeatherForecast() {
   };
 
   const handleSelectPreset = (preset) => {
+    setFarmTarget(null);
     setCustomCoords({
       lat: preset.lat,
       lon: preset.lon,
@@ -84,16 +110,9 @@ export default function WeatherForecast() {
   };
 
   const handleSelectFarm = (f) => {
-    if (f.latitude == null || f.longitude == null) {
-      setGpsError(`${f.name} has no saved location. Add latitude and longitude under My Farms.`);
-      return;
-    }
     setGpsError(null);
-    setCustomCoords({
-      lat: parseFloat(f.latitude),
-      lon: parseFloat(f.longitude),
-      name: f.district ? `${f.name} (${f.district})` : f.name,
-    });
+    setCustomCoords(null);
+    setFarmTarget(f.id);
     setActiveLocationType('farm');
   };
 
@@ -101,14 +120,15 @@ export default function WeatherForecast() {
   const queryParams = customCoords
     ? { latitude: customCoords.lat, longitude: customCoords.lon, location: customCoords.name }
     : null;
+  const hasTarget = Boolean(farmTarget || queryParams);
 
   const { data, isLoading: queryLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ['weather-forecast-live', queryParams],
-    queryFn: () => aiService.getWeather(queryParams),
-    enabled: Boolean(queryParams),
+    queryKey: ['weather-forecast-live', farmTarget, queryParams],
+    queryFn: () => (farmTarget ? aiService.getWeather(farmTarget) : aiService.getWeather(queryParams)),
+    enabled: hasTarget,
     refetchInterval: 10 * 60 * 1000, // 10 minutes
   });
-  const isLoading = Boolean(queryParams) && queryLoading;
+  const isLoading = hasTarget && queryLoading;
 
   const weather = data?.weather;
   const current = weather?.current;
@@ -193,12 +213,48 @@ export default function WeatherForecast() {
           <div className="flex items-center justify-between text-xs text-slate-600">
             <div className="flex items-center gap-1.5 font-semibold text-slate-700">
               <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Location: {current?.locationName || customCoords?.name || 'none selected (use GPS, a farm with saved coordinates, or a region below)'}</span>
+              <span>Location: {current?.locationName || customCoords?.name || 'none selected (search a place, use GPS, or pick a farm below)'}</span>
             </div>
             {current?.coordinates && (
               <span className="text-[11px] font-mono text-slate-400">
                 {current.coordinates.latitude.toFixed(2)}°, {current.coordinates.longitude.toFixed(2)}°{current.elevation != null ? ` • ${Math.round(current.elevation)} m elevation` : ''}
               </span>
+            )}
+          </div>
+
+          {/* Search any place in India */}
+          <div className="relative max-w-md">
+            <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={placeQuery}
+              onChange={(e) => setPlaceQuery(e.target.value)}
+              placeholder="Search any village, town or district in India"
+              aria-label="Search a place in India"
+              className="field-input w-full pl-8 text-xs"
+            />
+            {debouncedPlace.length >= 2 && placeQuery.trim().length >= 2 && (
+              <div className="absolute z-20 mt-1 w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lift max-h-72 overflow-y-auto">
+                {placesLoading ? (
+                  <div className="px-3 py-2 text-xs text-slate-500">Searching…</div>
+                ) : placesError ? (
+                  <div className="px-3 py-2 text-xs text-rose-700">Place search is unavailable right now. Try GPS instead.</div>
+                ) : places.length === 0 ? (
+                  <div className="px-3 py-2 text-xs text-slate-500">No place in India found for “{debouncedPlace}”. Try the district or taluka name.</div>
+                ) : (
+                  places.map((p) => (
+                    <button
+                      key={`${p.latitude},${p.longitude},${p.name}`}
+                      type="button"
+                      onClick={() => handleSelectPlace(p)}
+                      className="w-full text-left px-3 py-2 text-xs hover:bg-emerald-50 dark:hover:bg-slate-700 border-b last:border-b-0 border-slate-100 dark:border-slate-700"
+                    >
+                      <span className="font-semibold text-slate-800 dark:text-slate-100">{p.name}</span>
+                      <span className="text-slate-500"> · {[p.district, p.state].filter(Boolean).join(', ')}</span>
+                    </button>
+                  ))
+                )}
+              </div>
             )}
           </div>
 
@@ -230,7 +286,7 @@ export default function WeatherForecast() {
                     key={f.id}
                     onClick={() => handleSelectFarm(f)}
                     className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors border ${
-                      activeLocationType === 'farm' && selectedFarmId === f.id
+                      activeLocationType === 'farm' && farmTarget === f.id
                         ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
                         : 'bg-emerald-50/50 hover:bg-emerald-50 text-emerald-800 border-emerald-200'
                     }`}
@@ -259,13 +315,13 @@ export default function WeatherForecast() {
       ) : isError || !current ? (
         <div className="p-8 bg-white rounded-3xl border border-slate-200 text-center space-y-3 shadow-sm">
           <CloudRain className="w-12 h-12 text-slate-300 mx-auto" />
-          <h3 className="text-base font-bold text-slate-800">{queryParams ? 'Weather unavailable' : 'Choose a location'}</h3>
+          <h3 className="text-base font-bold text-slate-800">{hasTarget ? 'Weather unavailable' : 'Choose a location'}</h3>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            {!queryParams
-              ? 'This farm has no saved coordinates. Use your GPS, pick a region above, or add the location under My Farms.'
+            {!hasTarget
+              ? 'Search any village, town or district in India above, use your GPS, or add a farm under My Farms.'
               : (weather?.message || 'The weather service could not be reached. Try again in a moment.')}
           </p>
-          {queryParams && (
+          {hasTarget && (
             <button
               onClick={() => refetch()}
               className="px-4 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl"
@@ -505,13 +561,14 @@ export default function WeatherForecast() {
                   <ComposedChart data={dailyChartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                     <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#64748b' }} />
-                    <YAxis tick={{ fontSize: 11, fill: '#64748b' }} unit="°" domain={['dataMin - 3', 'dataMax + 3']} />
+                    <YAxis tick={{ fontSize: 11, fill: '#64748b' }} unit="°" allowDecimals={false}
+                      domain={[(min) => Math.floor(min - 3), (max) => Math.ceil(max + 3)]} />
                     <Tooltip
                       formatter={(val, name) => [`${val}°C`, name === 'tempMax' ? 'Max Day Temp' : 'Min Night Temp']}
                       contentStyle={{ backgroundColor: '#ffffff', borderRadius: '12px', borderColor: '#e2e8f0', fontSize: '12px' }}
                     />
-                    <Line type="monotone" dataKey="tempMax" stroke="#ef4444" strokeWidth={3} dot={{ r: 4 }} name="tempMax" />
-                    <Line type="monotone" dataKey="tempMin" stroke="#0ea5e9" strokeWidth={3} dot={{ r: 4 }} name="tempMin" />
+                    <Line isAnimationActive={false} type="monotone" dataKey="tempMax" stroke="#ef4444" strokeWidth={3} dot={{ r: 4 }} name="tempMax" />
+                    <Line isAnimationActive={false} type="monotone" dataKey="tempMin" stroke="#0ea5e9" strokeWidth={3} dot={{ r: 4 }} name="tempMin" />
                   </ComposedChart>
                 ) : activeChartTab === 'rain' ? (
                   <ComposedChart data={dailyChartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
@@ -527,8 +584,8 @@ export default function WeatherForecast() {
                       contentStyle={{ backgroundColor: '#ffffff', borderRadius: '12px', borderColor: '#e2e8f0', fontSize: '12px' }}
                     />
                     <Bar yAxisId="left" dataKey="rainMm" fill="#0284c7" radius={[6, 6, 0, 0]} name="rainMm" />
-                    <Line yAxisId="right" type="monotone" dataKey="rainProb" stroke="#6366f1" strokeWidth={2} dot={{ r: 3 }} name="rainProb" />
-                    <Line yAxisId="left" type="monotone" dataKey="et0" stroke="#f59e0b" strokeWidth={2} strokeDasharray="3 3" dot={{ r: 3 }} name="et0" />
+                    <Line yAxisId="right" isAnimationActive={false} type="monotone" dataKey="rainProb" stroke="#6366f1" strokeWidth={2} dot={{ r: 3 }} name="rainProb" />
+                    <Line yAxisId="left" isAnimationActive={false} type="monotone" dataKey="et0" stroke="#f59e0b" strokeWidth={2} strokeDasharray="3 3" dot={{ r: 3 }} name="et0" />
                   </ComposedChart>
                 ) : (
                   <ComposedChart data={hourlyChartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
@@ -539,8 +596,8 @@ export default function WeatherForecast() {
                       formatter={(val, name) => [name === 'temp' ? `${val}°C` : `${val}%`, name === 'temp' ? 'Temperature' : 'Humidity']}
                       contentStyle={{ backgroundColor: '#ffffff', borderRadius: '12px', borderColor: '#e2e8f0', fontSize: '12px' }}
                     />
-                    <Area type="monotone" dataKey="humidity" stroke="transparent" fill="#e0f2fe" fillOpacity={0.5} name="humidity" />
-                    <Line type="monotone" dataKey="temp" stroke="#10b981" strokeWidth={3} dot={{ r: 3 }} name="temp" />
+                    <Area isAnimationActive={false} type="monotone" dataKey="humidity" stroke="transparent" fill="#e0f2fe" fillOpacity={0.5} name="humidity" />
+                    <Line isAnimationActive={false} type="monotone" dataKey="temp" stroke="#10b981" strokeWidth={3} dot={{ r: 3 }} name="temp" />
                   </ComposedChart>
                 )}
               </ResponsiveContainer>

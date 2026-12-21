@@ -1,5 +1,6 @@
 const db = require('../db');
 const { HttpError } = require('../middleware/errorHandler');
+const geocodingService = require('./geocodingService');
 
 /**
  * Farm Context Service:
@@ -42,6 +43,15 @@ class FarmContextService {
       elevation_m: null,
       agro_climatic_zone: ''
     };
+
+    // Farms saved without GPS get coordinates from their village/district/state.
+    if ((farm.latitude == null || farm.longitude == null) && locRes.rows[0]) {
+      try {
+        await geocodingService.ensureFarmCoordinates(farm, location);
+      } catch (err) {
+        console.warn('[FarmContext] Could not locate farm:', err.message);
+      }
+    }
 
     // 4. Fetch Latest Soil Record
     const soilRes = await db.query(
@@ -112,7 +122,7 @@ class FarmContextService {
     if (!activeCrop) {
       missingFields.push('Active Crop Cycle');
     }
-    if (!farm.latitude || !farm.longitude) {
+    if (farm.latitude == null || farm.longitude == null) {
       missingFields.push('Farm Geographic Coordinates');
     }
 
