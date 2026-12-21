@@ -83,7 +83,8 @@ const config = {
     resourceId: process.env.AGMARKNET_RESOURCE_ID || '9ef84268-d588-465a-a308-a864a43d0070',
     // Historical "Variety-wise Daily Market Prices" dataset, used to fill past days for price trends.
     historyResourceId: process.env.AGMARKNET_HISTORY_RESOURCE_ID || '35985678-0d79-46b4-9ed6-6f13308a1d24',
-    refreshMinutes: parseInt(process.env.MARKET_REFRESH_MINUTES, 10) || 360,
+    // How often to ask data.gov.in whether new mandi prices were published (cheap 1-record call).
+    checkMinutes: Math.max(5, parseInt(process.env.MARKET_CHECK_MINUTES, 10) || 15),
   },
 
   rateLimit: {

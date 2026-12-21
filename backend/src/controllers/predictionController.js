@@ -298,6 +298,28 @@ async function getMarketObservations(req, res, next) {
   }
 }
 
+/** Live-tracking status of the Agmarknet feed. */
+async function getMarketStatus(req, res) {
+  res.json({ success: true, market: marketService.status() });
+}
+
+/** Checks Agmarknet for new prices now (at most once a minute across all users). */
+async function refreshMarket(req, res, next) {
+  try {
+    // A check already running is awaited rather than reported half-done.
+    if (marketService.checkInFlight) {
+      const market = await marketService.checkInFlight;
+      return res.json({ success: !market.lastRefreshError, market, checkedNow: true });
+    }
+    const s = marketService.status();
+    const recent = s.lastCheck && Date.now() - new Date(s.lastCheck).getTime() < 60000;
+    const market = recent ? s : await marketService.checkForUpdates();
+    res.json({ success: !market.lastRefreshError, market, checkedNow: !recent });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function getMarketForecast(req, res, next) {
   try {
     const forecast = await marketService.getCommodityForecast(req.params.commodity, req.query.state);
@@ -349,6 +371,8 @@ module.exports = {
   searchPlaces,
   getMarketObservations,
   getMarketForecast,
+  getMarketStatus,
+  refreshMarket,
   calculateProfit,
   getProfitHistory,
 };

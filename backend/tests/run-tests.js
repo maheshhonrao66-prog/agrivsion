@@ -428,6 +428,20 @@ async function main() {
     }
   });
 
+  await test('market feed is tracked live (status + manual refresh)', async () => {
+    const r = await api.post('/api/ai/market/refresh', null, { ...auth(token), timeout: 120000 });
+    expectStatus(r, 200);
+    const m = r.data.market;
+    if (m.configured) {
+      assert(m.live === true, 'background tracking is not running');
+      assert(m.lastCheck && Date.now() - new Date(m.lastCheck).getTime() < 15 * 60 * 1000, `stale lastCheck ${m.lastCheck}`);
+      assert(m.datasetUpdatedAt, 'no publication time from Agmarknet');
+    }
+    const s = await api.get('/api/ai/market/status', auth(token));
+    expectStatus(s, 200);
+    assert(s.data.market.lastCheck === m.lastCheck, 'status disagrees with refresh');
+  });
+
   await test('profit calculation arithmetic', async () => {
     const r = await api.post('/api/ai/profit/calculate', {
       farm_id: farmId, crop_cycle_id: cycleId, seed_cost: 1000, labor_cost: 3000, estimated_yield_kg: 2000, market_price_per_kg: 12,

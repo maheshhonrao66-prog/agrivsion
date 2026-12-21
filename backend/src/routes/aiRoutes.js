@@ -47,6 +47,8 @@ router.get('/places', optionalAuth, predictionController.searchPlaces);
 
 router.get('/market/observations', authenticateToken, predictionController.getMarketObservations);
 router.get('/market/forecast/:commodity', authenticateToken, predictionController.getMarketForecast);
+router.get('/market/status', authenticateToken, predictionController.getMarketStatus);
+router.post('/market/refresh', authenticateToken, predictionController.refreshMarket);
 
 router.post('/profit/calculate', authenticateToken, validateRequest(profitAnalysisSchema), ownFarmOptional, predictionController.calculateProfit);
 router.get('/profit/history/:farmId', authenticateToken, ownFarm, predictionController.getProfitHistory);

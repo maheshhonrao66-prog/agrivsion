@@ -130,6 +130,8 @@ export const aiService = {
   searchPlaces: (q) => api.get('/ai/places', { params: { q } }),
   getMarketObservations: (commodity, state) => api.get('/ai/market/observations', { params: { commodity, state } }),
   getMarketForecast: (commodity) => api.get(`/ai/market/forecast/${commodity}`),
+  getMarketStatus: () => api.get('/ai/market/status'),
+  refreshMarket: () => api.post('/ai/market/refresh', null, { timeout: 120000 }),
   calculateProfit: (params) => api.post('/ai/profit/calculate', params),
   getProfitHistory: (farmId) => api.get(`/ai/profit/history/${farmId}`),
 };

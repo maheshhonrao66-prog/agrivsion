@@ -193,26 +193,53 @@ class MarketService {
     }
   }
 
+  /**
+   * Live tracking: asks data.gov.in (1 record) when the current-day dataset was last
+   * published, and downloads it again only when that changed (or `force`).
+   * Concurrent callers share one check.
+   */
+  async checkForUpdates({ force = false } = {}) {
+    if (!this.isConfigured) return this.status();
+    if (this.checkInFlight) return this.checkInFlight;
+    this.checkInFlight = (async () => {
+      try {
+        const res = await axios.get(`${API_BASE}/${config.market.resourceId}`, {
+          params: { 'api-key': config.market.dataGovApiKey, format: 'json', limit: 1 },
+          timeout: 20000,
+        });
+        this.lastCheck = new Date().toISOString();
+        const published = res.data?.updated_date || null;
+        if (force || !this.datasetUpdatedAt || published !== this.datasetUpdatedAt) {
+          const n = await this.refreshFromAgmarknet();
+          this.datasetUpdatedAt = published;
+          this.datasetTotal = Number(res.data?.total) || null;
+          console.log(`[MarketService] Agmarknet published ${published}; stored ${n} price records.`);
+          if (!this.preloaded && !this.keyLimited) {
+            this.preloaded = true;
+            this.preloadHistory().catch((err) => console.warn('[MarketService] History preload stopped:', err.message));
+          }
+        }
+        this.lastRefreshError = null;
+      } catch (err) {
+        this.lastRefreshError = err.message;
+        console.warn('[MarketService] Agmarknet check failed:', err.message);
+      } finally {
+        this.checkInFlight = null;
+      }
+      return this.status();
+    })();
+    return this.checkInFlight;
+  }
+
   startBackgroundRefresh() {
     if (!this.isConfigured || this.timer) {
       if (!this.isConfigured) console.log('[MarketService] DATA_GOV_IN_API_KEY not set; live mandi prices disabled.');
       return;
     }
-    let preloaded = false;
-    const run = () => this.refreshFromAgmarknet()
-      .then((n) => {
-        console.log(`[MarketService] Stored ${n} Agmarknet price records.`);
-        if (!preloaded && !this.keyLimited) {
-          preloaded = true;
-          this.preloadHistory().catch((err) => console.warn('[MarketService] History preload stopped:', err.message));
-        }
-      })
-      .catch((err) => {
-        this.lastRefreshError = err.message;
-        console.warn('[MarketService] Agmarknet refresh failed:', err.message);
-      });
-    setTimeout(run, 5000).unref();
-    this.timer = setInterval(run, config.market.refreshMinutes * 60 * 1000);
+    const everyMs = config.market.checkMinutes * 60 * 1000;
+    this.checkEveryMs = everyMs;
+    setTimeout(() => this.checkForUpdates({ force: true }), 5000).unref();
+    this.timer = setInterval(() => this.checkForUpdates(), everyMs);
     this.timer.unref();
   }
 
@@ -290,6 +317,12 @@ class MarketService {
       source: 'Agmarknet via data.gov.in',
       configured: this.isConfigured,
       keyLimited: Boolean(this.keyLimited),
+      live: this.isConfigured && Boolean(this.timer),
+      datasetUpdatedAt: this.datasetUpdatedAt || null, // when Agmarknet last published
+      datasetReports: this.datasetTotal || null, // mandi reports in that publication
+      lastCheck: this.lastCheck || null, // when this server last asked
+      nextCheck: this.lastCheck && this.checkEveryMs
+        ? new Date(new Date(this.lastCheck).getTime() + this.checkEveryMs).toISOString() : null,
       lastRefresh: this.lastRefresh,
       lastRefreshError: this.lastRefreshError,
     };

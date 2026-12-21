@@ -1,10 +1,21 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { 
-  Store, TrendingUp, TrendingDown, Minus, 
-  MapPin, Calendar, HelpCircle, ShieldCheck, 
-  Info, ChevronDown, ChevronUp, AlertCircle, ArrowUpRight, ArrowDownRight
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import {
+  Store, TrendingUp, TrendingDown, Minus,
+  MapPin, Calendar, HelpCircle, ShieldCheck,
+  Info, ChevronDown, ChevronUp, AlertCircle, ArrowUpRight, ArrowDownRight, RefreshCw
 } from 'lucide-react';
+
+/** "3 min ago" style label for an ISO time. */
+function timeAgo(iso) {
+  if (!iso) return null;
+  const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return `${Math.floor(s / 86400)} d ago`;
+}
+const localTime = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null);
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, ComposedChart } from 'recharts';
 import { aiService } from '../services/api';
 import { useFarm } from '../context/FarmContext';
@@ -32,18 +43,41 @@ export default function MarketPrices() {
   const [commodity, setCommodity] = useState(initialCrop);
   const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
 
-  // 1. Fetch historical observations
-  const { data: obsData, isLoading: isLoadingObs } = useQuery({
-    queryKey: ['market-obs', commodity],
+  const queryClient = useQueryClient();
+  const LIVE_POLL_MS = 5 * 60 * 1000;
+
+  // Live feed status: when Agmarknet last published and when the server last checked.
+  const { data: statusData } = useQuery({
+    queryKey: ['market-status'],
+    queryFn: () => aiService.getMarketStatus(),
+    refetchInterval: 60 * 1000,
+  });
+  const live = statusData?.market;
+
+  // 1. Latest mandi reports
+  const { data: obsData, isLoading: isLoadingObs, dataUpdatedAt: obsUpdatedAt } = useQuery({
+    queryKey: ['market-obs', commodity, live?.datasetUpdatedAt],
     queryFn: () => aiService.getMarketObservations(commodity),
+    refetchInterval: LIVE_POLL_MS,
+    placeholderData: keepPreviousData,
   });
 
-  // 2. Fetch econometric forecast trajectory
+  // 2. Price outlook (recomputed from the stored prices each time)
   const { data: forecastData, isLoading: isLoadingForecast } = useQuery({
-    queryKey: ['market-forecast', commodity],
+    queryKey: ['market-forecast', commodity, live?.datasetUpdatedAt],
     queryFn: () => aiService.getMarketForecast(commodity),
     // While the server collects price history for this commodity, check back every 10 s.
-    refetchInterval: (query) => (query.state.data?.forecast?.preparing ? 10000 : false),
+    refetchInterval: (query) => (query.state.data?.forecast?.preparing ? 10000 : LIVE_POLL_MS),
+    placeholderData: keepPreviousData,
+  });
+
+  const refreshMutation = useMutation({
+    mutationFn: () => aiService.refreshMarket(),
+    onSuccess: (res) => {
+      queryClient.setQueryData(['market-status'], { success: true, market: res.market });
+      queryClient.invalidateQueries({ queryKey: ['market-obs'] });
+      queryClient.invalidateQueries({ queryKey: ['market-forecast'] });
+    },
   });
 
   const observations = obsData?.observations || [];
@@ -144,6 +178,41 @@ export default function MarketPrices() {
               <span>{c.name}</span>
             </button>
           ))}
+        </div>
+
+        {/* Live feed status */}
+        <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-slate-600">
+          {live?.live ? (
+            <span className="inline-flex items-center gap-1.5 font-bold text-emerald-700">
+              <span className="relative flex h-2 w-2">
+                <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-60" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600" />
+              </span>
+              Live tracking
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 font-bold text-slate-500">
+              <span className="h-2 w-2 rounded-full bg-slate-400" /> {live?.configured === false ? 'Live prices not configured' : 'Connecting…'}
+            </span>
+          )}
+          {live?.datasetUpdatedAt && (
+            <span>Agmarknet published <b className="text-slate-800">{localTime(live.datasetUpdatedAt)}</b></span>
+          )}
+          {live?.datasetReports && (
+            <span><b className="text-slate-800">{Number(live.datasetReports).toLocaleString('en-IN')}</b> mandi reports in the latest release</span>
+          )}
+          {live?.lastCheck && <span>Checked {timeAgo(live.lastCheck)}</span>}
+          {obsUpdatedAt > 0 && <span className="text-slate-400">Page updated {timeAgo(new Date(obsUpdatedAt).toISOString())}</span>}
+          {live?.lastRefreshError && <span className="text-rose-700">Last check failed: {live.lastRefreshError}</span>}
+          <button
+            type="button"
+            onClick={() => refreshMutation.mutate()}
+            disabled={refreshMutation.isPending || !live?.configured}
+            className="ml-auto btn-secondary !px-3 !py-1.5 !text-[11px] inline-flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshMutation.isPending ? 'animate-spin' : ''}`} />
+            {refreshMutation.isPending ? 'Checking Agmarknet…' : 'Refresh now'}
+          </button>
         </div>
       </div>
 
