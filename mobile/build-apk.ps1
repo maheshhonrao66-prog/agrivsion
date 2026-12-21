@@ -13,6 +13,8 @@ if (-not $env:JAVA_HOME) {
 if (-not $env:ANDROID_HOME) { $env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
 if (-not (Test-Path (Join-Path $env:ANDROID_HOME 'cmdline-tools'))) { throw "Android SDK not found at $env:ANDROID_HOME" }
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
+# Java tries IPv6 first; on networks where that is broken, downloads time out.
+$env:JAVA_TOOL_OPTIONS = '-Djava.net.preferIPv4Stack=true'
 
 # One-time release key. Phones only accept updates signed with the same key, so keep mobile/keystore safe.
 $ks = Join-Path $PSScriptRoot 'keystore'
