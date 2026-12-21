@@ -7,6 +7,13 @@ const ml = require('./mlClient');
 const API_BASE = 'https://api.data.gov.in/resource';
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 20;
+// Days of history fetched for a commodity whose trend is requested.
+const HISTORY_DAYS = 30;
+const HISTORY_CONCURRENCY = 6;
+const MIN_FORECAST_DAYS = 8;
+const INSERT_BATCH = 250;
+const BACKFILL_WAIT_MS = 20000; // the browser gives up at 30 s
+const PRELOAD_COMMODITIES = 20;
 
 /** data.gov.in returns dd/mm/yyyy. */
 function toIsoDate(value) {
@@ -18,66 +25,172 @@ function toIsoDate(value) {
   return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
 }
 
+const toDmy = (d) => `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`;
+const pick = (r, a, b) => r[a] ?? r[b];
+const isoDay = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10));
+const str = (v) => String(v ?? '').trim();
+
+/** Maps a data.gov.in record (either dataset's field casing) to a row, or null if unusable. */
+function toRow(r) {
+  const date = toIsoDate(pick(r, 'arrival_date', 'Arrival_Date'));
+  const modal = Number(pick(r, 'modal_price', 'Modal_Price'));
+  if (!date || !(modal > 0)) return null;
+  return {
+    commodity: str(pick(r, 'commodity', 'Commodity')),
+    market: str(pick(r, 'market', 'Market')),
+    state: str(pick(r, 'state', 'State')),
+    district: str(pick(r, 'district', 'District')),
+    date,
+    min: Number(pick(r, 'min_price', 'Min_Price')) || modal,
+    max: Number(pick(r, 'max_price', 'Max_Price')) || modal,
+    modal,
+    variety: str(pick(r, 'variety', 'Variety')),
+    grade: str(pick(r, 'grade', 'Grade')),
+  };
+}
+
+/** Runs fn over items with at most `limit` in flight. */
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i], i);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
 class MarketService {
   constructor() {
     this.timer = null;
     this.lastRefresh = null;
     this.lastRefreshError = null;
+    this.historyInFlight = new Map(); // commodity|state -> Promise
   }
 
   get isConfigured() {
     return Boolean(config.market.dataGovApiKey);
   }
 
+  /** Upserts rows in multi-row statements. Returns the number of rows written. */
+  async storeRows(rows) {
+    // One row per unique key, or ON CONFLICT would touch the same row twice in a statement.
+    const unique = new Map();
+    for (const r of rows) {
+      if (!r || !r.commodity || !r.market || !r.state) continue;
+      unique.set([r.commodity, r.market, r.district, r.state, r.date, r.variety, r.grade].join('|'), r);
+    }
+    const all = [...unique.values()];
+    for (let i = 0; i < all.length; i += INSERT_BATCH) {
+      const batch = all.slice(i, i + INSERT_BATCH);
+      const values = [];
+      const params = [];
+      batch.forEach((r, j) => {
+        const b = j * 11;
+        values.push(`($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6},$${b + 7},$${b + 8},$${b + 9},$${b + 10},$${b + 11},'Agmarknet (data.gov.in)')`);
+        params.push(`mkt-${uuidv4()}`, r.commodity, r.market, r.state, r.district, r.date, r.min, r.max, r.modal, r.variety, r.grade);
+      });
+      await db.query(
+        `INSERT INTO market_observations (id, commodity, market_mandi, state, district, arrival_date, min_price, max_price,
+           modal_price, variety, grade, source)
+         VALUES ${values.join(',')}
+         ON CONFLICT (commodity, market_mandi, district, state, arrival_date, variety, grade)
+         DO UPDATE SET min_price = EXCLUDED.min_price, max_price = EXCLUDED.max_price, modal_price = EXCLUDED.modal_price`,
+        params
+      );
+    }
+    return all.length;
+  }
+
+  /** Fetches every page of one data.gov.in query. */
+  async fetchAll(resourceId, filters, { detectLimitedKey = false, timeout = 25000 } = {}) {
+    const rows = [];
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const params = { 'api-key': config.market.dataGovApiKey, format: 'json', limit: PAGE_SIZE, offset: page * PAGE_SIZE };
+      for (const [k, v] of Object.entries(filters)) if (v) params[`filters[${k}]`] = v;
+      const res = await axios.get(`${API_BASE}/${resourceId}`, { params, timeout });
+      const records = res.data?.records || [];
+      for (const r of records) rows.push(toRow(r));
+      const total = Number(res.data?.total ?? 0);
+      // data.gov.in's public sample key returns at most 10 records per call.
+      if (detectLimitedKey && page === 0) {
+        this.keyLimited = records.length < PAGE_SIZE && total > records.length;
+        if (this.keyLimited) {
+          console.warn(`[MarketService] The data.gov.in key returned ${records.length} of ${total} records: it is a limited/sample key. `
+            + 'Register at data.gov.in and use your own key in DATA_GOV_IN_API_KEY for all-India prices.');
+          break;
+        }
+      }
+      if (records.length < PAGE_SIZE || (total && (page + 1) * PAGE_SIZE >= total)) break;
+    }
+    return rows;
+  }
+
   /**
-   * Pulls the Agmarknet daily price dataset (optionally filtered) and upserts it.
+   * Pulls the Agmarknet current-day price dataset (optionally filtered) and upserts it.
    * Returns the number of records stored.
    */
   async refreshFromAgmarknet({ commodity, state } = {}) {
     if (!this.isConfigured) return 0;
-    let stored = 0;
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const params = {
-        'api-key': config.market.dataGovApiKey,
-        format: 'json',
-        limit: PAGE_SIZE,
-        offset: page * PAGE_SIZE,
-      };
-      if (commodity) params['filters[commodity]'] = commodity;
-      if (state) params['filters[state]'] = state;
-      const res = await axios.get(`${API_BASE}/${config.market.resourceId}`, { params, timeout: 20000 });
-      const records = res.data?.records || [];
-      for (const r of records) {
-        const date = toIsoDate(r.arrival_date || r.Arrival_Date);
-        const modal = Number(r.modal_price ?? r.Modal_Price);
-        if (!date || !(modal > 0)) continue;
-        await db.query(
-          `INSERT INTO market_observations (id, commodity, market_mandi, state, district, arrival_date, min_price, max_price,
-             modal_price, variety, grade, source)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'Agmarknet (data.gov.in)')
-           ON CONFLICT (commodity, market_mandi, district, state, arrival_date, variety, grade)
-           DO UPDATE SET min_price = EXCLUDED.min_price, max_price = EXCLUDED.max_price, modal_price = EXCLUDED.modal_price`,
-          [`mkt-${uuidv4()}`, (r.commodity || r.Commodity || '').trim(), (r.market || r.Market || '').trim(),
-            (r.state || r.State || '').trim(), (r.district || r.District || '').trim(), date,
-            Number(r.min_price ?? r.Min_Price) || modal, Number(r.max_price ?? r.Max_Price) || modal, modal,
-            (r.variety || r.Variety || '').trim(), (r.grade || r.Grade || '').trim()]
-        );
-        stored++;
-      }
-      const total = Number(res.data?.total ?? 0);
-      // data.gov.in's public sample key returns at most 10 records per call.
-      if (page === 0 && records.length < PAGE_SIZE && total > records.length) {
-        this.keyLimited = true;
-        console.warn(`[MarketService] The data.gov.in key returned ${records.length} of ${total} records: it is a limited/sample key. `
-          + 'Register at data.gov.in and use your own key in DATA_GOV_IN_API_KEY for all-India prices.');
-        break;
-      }
-      this.keyLimited = false;
-      if (records.length < PAGE_SIZE || (total && (page + 1) * PAGE_SIZE >= total)) break;
-    }
+    const rows = await this.fetchAll(config.market.resourceId, { commodity, state }, { detectLimitedKey: true });
+    const stored = await this.storeRows(rows);
     this.lastRefresh = new Date().toISOString();
     this.lastRefreshError = null;
     return stored;
+  }
+
+  /**
+   * Fills the last HISTORY_DAYS days of prices for one commodity from the historical
+   * Agmarknet dataset, skipping days already stored. Returns the number of rows stored.
+   */
+  async backfillHistory(commodity, state = null) {
+    if (!this.isConfigured || !commodity) return 0;
+    const key = `${commodity.toLowerCase()}|${(state || '').toLowerCase()}`;
+    if (this.historyInFlight.has(key)) return this.historyInFlight.get(key);
+    const run = (async () => {
+      const have = new Set((await db.query(
+        `SELECT DISTINCT arrival_date::text AS d FROM market_observations
+          WHERE LOWER(commodity) = LOWER($1) AND arrival_date >= CURRENT_DATE - $2::int
+            ${state ? 'AND LOWER(state) = LOWER($3)' : ''}`,
+        state ? [commodity, HISTORY_DAYS, state] : [commodity, HISTORY_DAYS]
+      )).rows.map((r) => String(r.d).slice(0, 10)));
+      const days = [];
+      for (let i = 1; i <= HISTORY_DAYS; i++) {
+        const d = new Date(Date.now() - i * 86400000);
+        const iso = d.toISOString().slice(0, 10);
+        if (!have.has(iso)) days.push(d);
+      }
+      let stored = 0;
+      const fetchDay = async (d, timeout) => {
+        const rows = await this.fetchAll(config.market.historyResourceId,
+          { Commodity: commodity, State: state, Arrival_Date: toDmy(d) }, { timeout });
+        stored += await this.storeRows(rows);
+      };
+      // data.gov.in is sometimes slow: failed days get one more, more patient, try.
+      let failed = [];
+      await mapLimit(days, HISTORY_CONCURRENCY, async (d) => {
+        try { await fetchDay(d, 25000); } catch { failed.push(d); }
+      });
+      if (failed.length) {
+        const retry = failed;
+        failed = [];
+        await mapLimit(retry, 3, async (d) => {
+          try { await fetchDay(d, 60000); } catch (err) { failed.push(d); if (failed.length === 1) console.warn(`[MarketService] History for ${commodity} ${toDmy(d)}: ${err.message}`); }
+        });
+      }
+      console.log(`[MarketService] ${commodity}${state ? ` (${state})` : ''}: stored ${stored} historical price records for ${days.length} days`
+        + (failed.length ? ` (${failed.length} days unavailable)` : '') + '.');
+      return stored;
+    })();
+    this.historyInFlight.set(key, run);
+    try {
+      return await run;
+    } finally {
+      this.historyInFlight.delete(key);
+    }
   }
 
   startBackgroundRefresh() {
@@ -85,8 +198,15 @@ class MarketService {
       if (!this.isConfigured) console.log('[MarketService] DATA_GOV_IN_API_KEY not set; live mandi prices disabled.');
       return;
     }
+    let preloaded = false;
     const run = () => this.refreshFromAgmarknet()
-      .then((n) => console.log(`[MarketService] Stored ${n} Agmarknet price records.`))
+      .then((n) => {
+        console.log(`[MarketService] Stored ${n} Agmarknet price records.`);
+        if (!preloaded && !this.keyLimited) {
+          preloaded = true;
+          this.preloadHistory().catch((err) => console.warn('[MarketService] History preload stopped:', err.message));
+        }
+      })
       .catch((err) => {
         this.lastRefreshError = err.message;
         console.warn('[MarketService] Agmarknet refresh failed:', err.message);
@@ -94,6 +214,25 @@ class MarketService {
     setTimeout(run, 5000).unref();
     this.timer = setInterval(run, config.market.refreshMinutes * 60 * 1000);
     this.timer.unref();
+  }
+
+  /**
+   * Fills price history for the most-reported commodities (by today's mandi reports), one
+   * commodity at a time, so their 14-day outlook is ready without a wait.
+   */
+  async preloadHistory(count = PRELOAD_COMMODITIES) {
+    const top = (await db.query(
+      `SELECT commodity FROM market_observations
+        WHERE arrival_date >= CURRENT_DATE - 3
+        GROUP BY commodity ORDER BY COUNT(*) DESC LIMIT $1`,
+      [count]
+    )).rows.map((r) => r.commodity);
+    for (const commodity of top) {
+      const days = (await this.dailySeries(commodity)).length;
+      if (days >= HISTORY_DAYS - 5) continue;
+      await this.backfillHistory(commodity);
+    }
+    console.log(`[MarketService] Price history ready for the top ${top.length} commodities.`);
   }
 
   stopBackgroundRefresh() {
@@ -113,6 +252,39 @@ class MarketService {
     return result.rows;
   }
 
+  /**
+   * Agmarknet's exact commodity name for what the farmer typed ("onion" -> "Onion",
+   * "bhindi" -> "Bhindi(Ladies Finger)"). Exact matches win over partial ones.
+   */
+  async resolveCommodity(name) {
+    const rows = (await db.query(
+      `SELECT commodity, COUNT(*)::int AS n FROM market_observations
+        WHERE commodity ILIKE $1 GROUP BY commodity ORDER BY (LOWER(commodity) = LOWER($2)) DESC, n DESC LIMIT 1`,
+      [`%${name}%`, name]
+    )).rows;
+    if (rows.length) return rows[0].commodity;
+    return name.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  }
+
+  /** One point per day: the median modal price across reporting mandis, last 60 days. */
+  async dailySeries(commodity, state = null) {
+    const params = [commodity];
+    let stateSql = '';
+    if (state) { params.push(state); stateSql = `AND LOWER(state) = LOWER($${params.length})`; }
+    const rows = (await db.query(
+      `SELECT arrival_date::text AS date,
+              percentile_cont(0.5) WITHIN GROUP (ORDER BY modal_price) AS price,
+              COUNT(*)::int AS mandis
+         FROM market_observations
+        WHERE LOWER(commodity) = LOWER($1) ${stateSql}
+          AND arrival_date >= CURRENT_DATE - 60
+        GROUP BY arrival_date
+        ORDER BY arrival_date`,
+      params
+    )).rows;
+    return rows.map((r) => ({ date: String(r.date).slice(0, 10), price: Math.round(Number(r.price)), mandis: r.mandis }));
+  }
+
   status() {
     return {
       source: 'Agmarknet via data.gov.in',
@@ -127,47 +299,67 @@ class MarketService {
     if (!commodity || !commodity.trim()) {
       return { status: 'UNSUPPORTED_INPUT', available: false, error: 'Commodity name is required.' };
     }
-    const name = commodity.trim();
-    const load = () => this.getMarketObservations(name, state, 500);
+    const name = await this.resolveCommodity(commodity.trim());
 
-    let observations = await load();
-    const distinctDates = () => new Set(observations.map((o) => o.arrival_date)).size;
-    if (distinctDates() < 8 && this.isConfigured) {
-      try {
-        await this.refreshFromAgmarknet({ commodity: name, state });
-        observations = await load();
-      } catch (err) {
-        console.warn('[MarketService] On-demand Agmarknet fetch failed:', err.message);
+    let series = await this.dailySeries(name, state);
+    if (series.length < MIN_FORECAST_DAYS && this.isConfigured) {
+      // Wait a limited time so the browser does not time out; the download continues
+      // in the background and the next request finds the history stored.
+      const backfill = this.backfillHistory(name, state).then(() => 'done', (err) => {
+        console.warn('[MarketService] History backfill failed:', err.message);
+        return 'failed';
+      });
+      const outcome = await Promise.race([backfill, new Promise((r) => setTimeout(() => r('pending'), BACKFILL_WAIT_MS))]);
+      series = await this.dailySeries(name, state);
+      if (outcome === 'pending' && series.length < MIN_FORECAST_DAYS) {
+        return {
+          status: 'PREPARING',
+          available: false,
+          preparing: true,
+          commodity: name,
+          market: this.status(),
+          distinct_days: series.length,
+          error: `Collecting the last ${HISTORY_DAYS} days of ${name} prices from Agmarknet. The first time takes about a minute; this page updates by itself.`,
+        };
       }
     }
 
-    if (!observations.length) {
+    if (!series.length) {
       return {
         status: 'DATA_UNAVAILABLE',
         available: false,
         commodity: name,
         market: this.status(),
         error: this.isConfigured
-          ? `No Agmarknet price records found for '${name}'${state ? ` in ${state}` : ''}. Check the commodity spelling (e.g. Tomato, Onion, Wheat).`
+          ? `No Agmarknet price records found for '${commodity.trim()}'${state ? ` in ${state}` : ''}. Check the commodity spelling (e.g. Tomato, Onion, Wheat).`
           : 'Live mandi prices are not configured on this server (DATA_GOV_IN_API_KEY is not set).',
       };
     }
 
-    const history = observations.map((o) => ({ date: o.arrival_date, price: Number(o.modal_price), mandi: o.market_mandi, state: o.state }));
-    const latest = observations[0];
+    // The newest individual mandi report, for "latest price" displays.
+    const latest = (await db.query(
+      `SELECT * FROM market_observations WHERE LOWER(commodity) = LOWER($1) ${state ? 'AND LOWER(state) = LOWER($2)' : ''}
+        ORDER BY arrival_date DESC, modal_price DESC LIMIT 1`,
+      state ? [name, state] : [name]
+    )).rows[0];
+
     const base = {
       commodity: name,
       unit: 'INR/quintal',
+      scope: state || 'All India',
+      series_basis: 'Daily median modal price across reporting mandis',
       market: this.status(),
-      latest_observation: { date: latest.arrival_date, modal_price: Number(latest.modal_price), mandi: latest.market_mandi, state: latest.state },
-      observed_history: history,
-      observation_count: observations.length,
-      distinct_days: distinctDates(),
+      latest_observation: latest
+        ? { date: isoDay(latest.arrival_date), modal_price: Number(latest.modal_price), mandi: latest.market_mandi, state: latest.state }
+        : null,
+      observed_history: series,
+      observation_count: series.reduce((s, p) => s + p.mandis, 0),
+      distinct_days: series.length,
     };
 
     const mlResult = await ml.postJson('/api/v1/market/forecast', {
       commodity: name,
-      observations: history.map(({ date, price }) => ({ date, price })),
+      observations: series.map(({ date, price }) => ({ date, price })),
       forecast_days: 14,
     });
     if (mlResult.status !== 'ANALYSIS_COMPLETE') {
@@ -178,7 +370,8 @@ class MarketService {
         error: mlResult.error || 'A forecast could not be produced.',
       };
     }
-    return { ...base, ...mlResult, available: true };
+    // Keep the backend's history: it also carries how many mandis each day's median covers.
+    return { ...base, ...mlResult, observed_history: base.observed_history, available: true };
   }
 }
 

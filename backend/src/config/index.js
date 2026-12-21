@@ -81,6 +81,8 @@ const config = {
     // data.gov.in API key for the Agmarknet "current daily price" dataset.
     dataGovApiKey: (process.env.DATA_GOV_IN_API_KEY || '').trim(),
     resourceId: process.env.AGMARKNET_RESOURCE_ID || '9ef84268-d588-465a-a308-a864a43d0070',
+    // Historical "Variety-wise Daily Market Prices" dataset, used to fill past days for price trends.
+    historyResourceId: process.env.AGMARKNET_HISTORY_RESOURCE_ID || '35985678-0d79-46b4-9ed6-6f13308a1d24',
     refreshMinutes: parseInt(process.env.MARKET_REFRESH_MINUTES, 10) || 360,
   },
 

@@ -417,10 +417,14 @@ async function main() {
   await test('market forecast never invents prices', async () => {
     const r = await api.get('/api/ai/market/forecast/Tomato', auth(token));
     expectStatus(r, 200);
-    if (!r.data.forecast.available) {
-      assert(['DATA_UNAVAILABLE', 'INSUFFICIENT_DATA'].includes(r.data.forecast.status), r.data.forecast.status);
+    const f = r.data.forecast;
+    if (!f.available) {
+      assert(['DATA_UNAVAILABLE', 'INSUFFICIENT_DATA', 'PREPARING'].includes(f.status), f.status);
     } else {
-      assert(r.data.forecast.observed_days >= 8);
+      assert(f.observed_days >= 8);
+      // Every observed point is a real daily median backed by at least one mandi report.
+      assert(f.observed_history.every((p) => p.price > 0 && p.mandis >= 1), 'observed point without mandi reports');
+      assert(f.forecast_trajectory.length === 14, 'expected a 14-day outlook');
     }
   });
 

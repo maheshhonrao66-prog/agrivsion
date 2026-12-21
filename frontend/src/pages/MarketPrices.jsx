@@ -42,6 +42,8 @@ export default function MarketPrices() {
   const { data: forecastData, isLoading: isLoadingForecast } = useQuery({
     queryKey: ['market-forecast', commodity],
     queryFn: () => aiService.getMarketForecast(commodity),
+    // While the server collects price history for this commodity, check back every 10 s.
+    refetchInterval: (query) => (query.state.data?.forecast?.preparing ? 10000 : false),
   });
 
   const observations = obsData?.observations || [];
@@ -194,7 +196,15 @@ export default function MarketPrices() {
           </div>
           <div className="text-xs font-semibold text-emerald-700 flex items-center gap-1">
             <span>{currentPricePerKg === null ? 'No price record' : `₹${currentPricePerKg} / kg`}</span>
-            {currentPrice !== null && <span className="text-slate-400 font-normal">• per quintal{latestObs?.date ? `, ${latestObs.date}` : ''}{latestObs?.mandi ? `, ${latestObs.mandi}` : ''}</span>}
+            {currentPrice !== null && (
+              forecast?.available === true ? (
+                <span className="text-slate-400 font-normal">
+                  • per quintal, median of {forecast.observed_history?.[forecast.observed_history.length - 1]?.mandis ?? 'all'} mandis, {forecast.last_observation_date}
+                </span>
+              ) : (
+                <span className="text-slate-400 font-normal">• per quintal{latestObs?.date ? `, ${latestObs.date}` : ''}{latestObs?.mandi ? `, ${latestObs.mandi}` : ''}</span>
+              )
+            )}
           </div>
         </div>
 
@@ -210,11 +220,15 @@ export default function MarketPrices() {
             <span className={`text-xl font-black ${
               isTrendBullish ? 'text-emerald-700' : isTrendBearish ? 'text-rose-700' : 'text-slate-700'
             }`}>
-              {forecast?.available === true ? forecast.trend_direction : 'Unavailable'}
+              {forecast?.available === true ? forecast.trend_direction : forecast?.preparing ? 'Collecting history…' : 'Unavailable'}
             </span>
           </div>
           <div className="text-xs text-slate-500">
-            {forecast?.available === true ? 'Linear trend on recent observed prices' : 'Needs at least 8 days of records'}
+            {forecast?.available === true
+              ? `Linear trend on ${forecast.observed_days || forecast.distinct_days} days of observed prices (${forecast.scope || 'All India'})`
+              : forecast?.preparing
+              ? 'Fetching the last 30 days from Agmarknet; updates automatically'
+              : 'Needs at least 8 days of records'}
           </div>
         </div>
 
@@ -267,14 +281,15 @@ export default function MarketPrices() {
               <ComposedChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                 <XAxis dataKey="date" tick={{ fontSize: 10, fill: '#64748b' }} />
-                <YAxis tick={{ fontSize: 10, fill: '#64748b' }} domain={['dataMin - 100', 'dataMax + 100']} />
+                <YAxis tick={{ fontSize: 10, fill: '#64748b' }} allowDecimals={false}
+                  domain={[(min) => Math.max(0, Math.floor((min - 100) / 100) * 100), (max) => Math.ceil((max + 100) / 100) * 100]} />
                 <Tooltip
                   formatter={(value, name) => [`₹${value}/qtl`, name === 'observedPrice' ? 'Observed Rate' : 'Projected Rate']}
                   contentStyle={{ backgroundColor: '#ffffff', borderRadius: '8px', borderColor: '#e2e8f0', fontSize: '11px' }}
                 />
-                <Area type="monotone" dataKey="upperBound" stroke="transparent" fill="#e0f2fe" fillOpacity={0.4} name="Upper Range" />
-                <Line type="monotone" dataKey="observedPrice" stroke="#16a34a" strokeWidth={2.5} dot={{ r: 2 }} name="observedPrice" />
-                <Line type="monotone" dataKey="forecastPrice" stroke="#0284c7" strokeWidth={2.5} strokeDasharray="4 4" dot={false} name="forecastPrice" />
+                <Area isAnimationActive={false} type="monotone" dataKey="upperBound" stroke="transparent" fill="#e0f2fe" fillOpacity={0.4} name="Upper Range" />
+                <Line isAnimationActive={false} type="monotone" dataKey="observedPrice" stroke="#16a34a" strokeWidth={2.5} dot={{ r: 2 }} name="observedPrice" />
+                <Line isAnimationActive={false} type="monotone" dataKey="forecastPrice" stroke="#0284c7" strokeWidth={2.5} strokeDasharray="4 4" dot={false} name="forecastPrice" />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
