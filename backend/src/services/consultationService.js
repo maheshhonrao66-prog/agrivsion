@@ -1238,7 +1238,7 @@ class ConsultationService {
     }
 
     const llm = await llmService.generateResponse({
-      systemPrompt, userPrompt, history, temperature: 0.3, maxTokens: 1200, timeoutMs: 30000,
+      systemPrompt, userPrompt, history, temperature: 0.3, maxTokens: 1200, timeoutMs: 24000, // the browser gives up at 30 s
     });
     if (!llm || !llm.text) return null;
     return llm;
