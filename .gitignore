@@ -72,3 +72,9 @@ logs/
 *.seed
 *.pid.lock
 
+
+# Android app: signing key (keep a private backup!) and built APKs
+mobile/keystore/
+*.apk
+*.jks
+

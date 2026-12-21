@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AgriVision</string>
+    <string name="title_activity_main">AgriVision</string>
+    <string name="package_name">in.agrivision.app</string>
+    <string name="custom_url_scheme">in.agrivision.app</string>
+</resources>

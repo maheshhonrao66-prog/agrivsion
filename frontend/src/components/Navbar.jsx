@@ -8,6 +8,7 @@ import { useTheme } from '../context/ThemeContext';
 import FarmSelector from './FarmSelector';
 import LanguageSelector from './LanguageSelector';
 import NotificationPopover from './NotificationPopover';
+import InstallAppButton from './InstallApp';
 
 // Section / page label for the current route (display only).
 const ROUTE_LABELS = [
@@ -121,6 +122,7 @@ export default function Navbar({ onMenuToggle }) {
 
         {/* Actions */}
         <div className="flex items-center sm:gap-1 shrink-0">
+          <InstallAppButton className={iconBtn} />
           <button
             type="button"
             onClick={toggleTheme}

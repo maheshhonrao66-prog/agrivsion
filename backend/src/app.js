@@ -34,11 +34,14 @@ app.use(helmet({
 }));
 
 const localDevOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+// The AgriVision Android app's start screen (Capacitor WebView) checks the server from these origins.
+const nativeAppOrigins = ['https://localhost', 'capacitor://localhost'];
 app.use(cors({
   origin: (origin, callback) => {
     if (!origin) return callback(null, true); // curl / server-to-server
     const allowed = config.corsOrigins.includes('*')
       || config.corsOrigins.includes(origin)
+      || nativeAppOrigins.includes(origin)
       || (!config.isProduction && localDevOrigin.test(origin))
       || (config.corsOriginRegex && config.corsOriginRegex.test(origin));
     return callback(null, Boolean(allowed));

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Sprout, Camera, CloudSun, Store, Bot } from 'lucide-react';
+import InstallAppButton from './InstallApp';
 
 const FEATURES = [
   { icon: Camera, title: 'Crop health scans', text: 'Check a leaf for disease or identify an insect pest from a photo.' },
@@ -81,6 +82,9 @@ export default function AuthShell({ title, subtitle, children, footer }) {
           <div className="mt-8">{children}</div>
 
           {footer && <div className="mt-8 text-center text-sm text-slate-500 dark:text-slate-400">{footer}</div>}
+
+          <InstallAppButton variant="full" className="mt-6" />
+
         </div>
       </main>
     </div>
