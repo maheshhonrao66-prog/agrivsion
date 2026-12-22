@@ -231,10 +231,11 @@ class PestDetectorService:
 
             import torch
             import torch.nn as nn
+            fdim = int(self.meta.get('feature_dim', 1280))
             if self.meta.get('head_type') == 'mlp':
-                head = nn.Sequential(nn.Dropout(0.3), nn.Linear(1280, 768), nn.GELU(), nn.Dropout(0.3), nn.Linear(768, n))
+                head = nn.Sequential(nn.Dropout(0.3), nn.Linear(fdim, 768), nn.GELU(), nn.Dropout(0.3), nn.Linear(768, n))
             else:
-                head = nn.Sequential(nn.Dropout(0.3), nn.Linear(1280, n))
+                head = nn.Sequential(nn.Dropout(0.3), nn.Linear(fdim, n))
             head.load_state_dict(torch.load(self.head_path, map_location='cpu', weights_only=True))
             head.eval()
             self.head = head

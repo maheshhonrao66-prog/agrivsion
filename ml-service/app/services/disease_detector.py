@@ -368,7 +368,7 @@ class DiseaseDetectorService:
                 transforms.ToTensor(),
                 transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
             ])
-            model = models.efficientnet_b0(weights=None)
+            model = getattr(models, self.meta.get('backbone_arch', 'efficientnet_b0'))(weights=None)
             in_features = model.classifier[1].in_features
             model.classifier = nn.Sequential(nn.Dropout(p=0.25, inplace=True), nn.Linear(in_features, len(self.classes)))
             state = torch.load(self.weights_path, map_location='cpu', weights_only=True)

@@ -1,9 +1,8 @@
 """
 Export the leaf-disease and insect-pest models to one ONNX file for torch-free serving.
 
-The two models share the same EfficientNet-B0 feature extractor (the disease model keeps
-the ImageNet backbone frozen and the pest head was trained on those features), so a single
-graph computes both from one forward pass:
+The two models share one EfficientNet feature extractor (since v5 it is fine-tuned for both
+tasks together by train_vision_finetune.py), so a single graph computes both from one forward pass:
 
     input  image             float32 [1, 3, 224, 224]  (ImageNet-normalised RGB)
     output disease_logits    float32 [1, 38]
@@ -54,7 +53,9 @@ def build():
     dmeta = load_json('disease_model_meta.json')
     pmeta = load_json('pest_model_meta.json')
 
-    disease = models.efficientnet_b0(weights=None)
+    # v5 models record their backbone; older ones are EfficientNet-B0.
+    arch = dmeta.get('backbone_arch', 'efficientnet_b0')
+    disease = getattr(models, arch)(weights=None)
     in_features = disease.classifier[1].in_features
     disease.classifier = nn.Sequential(nn.Dropout(p=0.25), nn.Linear(in_features, len(dmeta['class_order'])))
     disease.load_state_dict(torch.load(os.path.join(MODELS_DIR, 'disease_efficientnet_b0.pt'),
@@ -62,9 +63,9 @@ def build():
 
     n = len(pmeta['class_order'])
     if pmeta.get('head_type') == 'mlp':
-        head = nn.Sequential(nn.Dropout(0.3), nn.Linear(1280, 768), nn.GELU(), nn.Dropout(0.3), nn.Linear(768, n))
+        head = nn.Sequential(nn.Dropout(0.3), nn.Linear(in_features, 768), nn.GELU(), nn.Dropout(0.3), nn.Linear(768, n))
     else:
-        head = nn.Sequential(nn.Dropout(0.3), nn.Linear(1280, n))
+        head = nn.Sequential(nn.Dropout(0.3), nn.Linear(in_features, n))
     head.load_state_dict(torch.load(os.path.join(MODELS_DIR, 'pest_head.pt'), map_location='cpu', weights_only=True))
 
     centroids = torch.load(os.path.join(MODELS_DIR, pmeta.get('centroids_file', 'pest_centroids.pt')),
