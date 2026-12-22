@@ -76,5 +76,7 @@ logs/
 # Android app: signing key (keep a private backup!) and built APKs
 mobile/keystore/
 *.apk
+# ...except the signed release served by the website's "Install app" button.
+!frontend/public/downloads/agrivision.apk
 *.jks
 

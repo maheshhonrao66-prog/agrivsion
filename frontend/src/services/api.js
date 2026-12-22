@@ -8,7 +8,8 @@ const baseURL = envApiUrl
 
 const api = axios.create({
   baseURL,
-  timeout: 30000,
+  // Free cloud hosting sleeps when idle; the first request can take ~1 minute to wake it.
+  timeout: 90000,
 });
 
 // Interceptor to inject JWT token
