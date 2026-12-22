@@ -16,10 +16,11 @@ import json
 import os
 
 import numpy as np
-import torch
-import torch.nn as nn
 
 from app.services.pest_classes import NO_PEST_CLASS, SPECIES_DISPLAY, SPECIES_GROUP
+from app.services.vision_runtime import get_runtime, softmax
+
+# The pest head runs inside the shared ONNX vision graph; PyTorch is only a fallback.
 
 CHEMICAL_NOTE = ('Spray only when your field count is above the economic threshold. Use a product registered '
                  '(CIB&RC) for this pest on your crop and follow the label dose and pre-harvest interval; '
@@ -200,6 +201,8 @@ class PestDetectorService:
         self.classes = PEST_CLASSES
         self.meta = {}
         self.head = None
+        self.runtime = None
+        self.centroids = None
         self.load_error = None
         self._load()
 
@@ -216,6 +219,18 @@ class PestDetectorService:
                 return
             self.model_classes = self.meta['class_order']
             n = len(self.model_classes)
+            self.temperature = float(self.meta.get('softmax_temperature', 1.0))
+            self.ood_threshold = self.meta.get('ood_similarity_threshold')
+            self.threshold = float(self.meta.get('answer_threshold', 0.6))
+            self.runtime = get_runtime()
+            if self.runtime is not None:
+                self.head = 'onnx'
+                self.centroids = self.runtime.centroids if self.ood_threshold is not None else None
+                print(f'[PestDetector] Loaded pest classifier via ONNX ({n} classes, T={self.temperature}, threshold={self.threshold}).')
+                return
+
+            import torch
+            import torch.nn as nn
             if self.meta.get('head_type') == 'mlp':
                 head = nn.Sequential(nn.Dropout(0.3), nn.Linear(1280, 768), nn.GELU(), nn.Dropout(0.3), nn.Linear(768, n))
             else:
@@ -223,14 +238,11 @@ class PestDetectorService:
             head.load_state_dict(torch.load(self.head_path, map_location='cpu', weights_only=True))
             head.eval()
             self.head = head
-            self.temperature = float(self.meta.get('softmax_temperature', 1.0))
             self.centroids = None
-            self.ood_threshold = self.meta.get('ood_similarity_threshold')
             centroids_path = os.path.join(os.path.dirname(self.head_path), self.meta.get('centroids_file', 'pest_centroids.pt'))
             if self.ood_threshold is not None and os.path.exists(centroids_path):
                 self.centroids = torch.load(centroids_path, map_location='cpu', weights_only=True)
-            self.threshold = float(self.meta.get('answer_threshold', 0.6))
-            print(f'[PestDetector] Loaded pest classifier ({n} classes, T={self.temperature}, threshold={self.threshold}).')
+            print(f'[PestDetector] Loaded pest classifier via PyTorch ({n} classes, T={self.temperature}, threshold={self.threshold}).')
         except Exception as e:
             self.head = None
             self.load_error = f'Failed to load pest model: {e}'
@@ -262,6 +274,25 @@ class PestDetectorService:
             'test_images': m.get('insect_test_images'),
         }
 
+    def _infer(self, image):
+        """Species probabilities and the max cosine similarity to the training-class centroids."""
+        if self.runtime is not None:
+            out = self.runtime.run(image)
+            probs = softmax(out['pest_logits'], self.temperature)
+            similarity = None if self.centroids is None else float((self.centroids @ out['features_unit']).max())
+            return probs, similarity
+        import torch
+        import torch.nn as nn
+        dd = self.backbone
+        with torch.no_grad():
+            x = dd.transform(image).unsqueeze(0)
+            feats = dd.model.avgpool(dd.model.features(x)).flatten(1)
+            probs = torch.softmax(self.head(feats) / self.temperature, dim=-1).squeeze(0).numpy()
+            similarity = None
+            if self.centroids is not None:
+                similarity = float((nn.functional.normalize(feats, dim=1) @ self.centroids.T).max())
+        return probs, similarity
+
     def detect(self, image_bytes: bytes):
         if not self.is_ready:
             return {
@@ -281,14 +312,7 @@ class PestDetectorService:
         if float(np.var(np.asarray(image, dtype=np.float32))) < 28.0:
             return {'status': 'UNSUPPORTED_INPUT', 'error': 'Image is blank or has almost no contrast.'}
 
-        dd = self.backbone
-        with torch.no_grad():
-            x = dd.transform(image).unsqueeze(0)
-            feats = dd.model.avgpool(dd.model.features(x)).flatten(1)
-            probs = torch.softmax(self.head(feats) / self.temperature, dim=-1).squeeze(0).numpy()
-            similarity = None
-            if self.centroids is not None:
-                similarity = float((nn.functional.normalize(feats, dim=1) @ self.centroids.T).max())
+        probs, similarity = self._infer(image)
 
         if similarity is not None and similarity < float(self.ood_threshold):
             return {

@@ -17,12 +17,11 @@ import os
 import numpy as np
 from PIL import Image, ImageOps
 
-import torch
-import torch.nn as nn
-import torchvision.models as models
-from torchvision import transforms
-
 from app.services.disease_classes import DISEASE_CLASSES
+from app.services.vision_runtime import get_runtime, softmax
+
+# Inference runs on the exported ONNX graph (onnxruntime, ~50 MB). PyTorch is only imported
+# as a fallback when the ONNX file or onnxruntime is missing (e.g. right after retraining).
 
 # Guard against decompression bombs and excessive memory use.
 Image.MAX_IMAGE_PIXELS = 40_000_000
@@ -328,19 +327,15 @@ class DiseaseDetectorService:
         self.meta = {}
         self.classes = list(DISEASE_CLASSES)
         self.temperature = 1.0
-        self.model = None
+        self.model = None      # PyTorch fallback
+        self.runtime = None    # ONNX runtime (preferred)
+        self.transform = None
         self.load_error = None
-        self.transform = transforms.Compose([
-            transforms.Resize(256),
-            transforms.CenterCrop(224),
-            transforms.ToTensor(),
-            transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
-        ])
         self.load_model()
 
     @property
     def is_ready(self) -> bool:
-        return isinstance(self.model, nn.Module)
+        return self.runtime is not None or self.model is not None
 
     def load_model(self):
         try:
@@ -358,6 +353,21 @@ class DiseaseDetectorService:
 
             self.classes = self.meta.get('class_order', DISEASE_CLASSES)
             self.temperature = float(self.meta.get('softmax_temperature', 1.0))
+            self.runtime = get_runtime()
+            if self.runtime is not None:
+                print(f'[DiseaseDetector] Loaded trained classifier via ONNX ({len(self.classes)} classes, T={self.temperature}).')
+                return
+
+            import torch
+            import torch.nn as nn
+            import torchvision.models as models
+            from torchvision import transforms
+            self.transform = transforms.Compose([
+                transforms.Resize(256),
+                transforms.CenterCrop(224),
+                transforms.ToTensor(),
+                transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+            ])
             model = models.efficientnet_b0(weights=None)
             in_features = model.classifier[1].in_features
             model.classifier = nn.Sequential(nn.Dropout(p=0.25, inplace=True), nn.Linear(in_features, len(self.classes)))
@@ -365,11 +375,20 @@ class DiseaseDetectorService:
             model.load_state_dict(state)
             model.eval()
             self.model = model
-            print(f'[DiseaseDetector] Loaded trained classifier ({len(self.classes)} classes, T={self.temperature}).')
+            print(f'[DiseaseDetector] Loaded trained classifier via PyTorch ({len(self.classes)} classes, T={self.temperature}).')
         except Exception as e:  # keep the service up; report unavailability per request
             self.model = None
+            self.runtime = None
             self.load_error = f'Failed to load disease model: {e}'
             print(f'[DiseaseDetector] {self.load_error}')
+
+    def probabilities(self, image) -> np.ndarray:
+        if self.runtime is not None:
+            return softmax(self.runtime.run(image)['disease_logits'], self.temperature)
+        import torch
+        with torch.no_grad():
+            logits = self.model(self.transform(image).unsqueeze(0))
+            return torch.softmax(logits / self.temperature, dim=-1).squeeze(0).numpy()
 
     def detect(self, image_bytes: bytes):
         if not self.is_ready:
@@ -386,9 +405,7 @@ class DiseaseDetectorService:
             return {'status': 'UNSUPPORTED_INPUT', 'is_valid_leaf': False, 'confidence': 0.0,
                     'error': msg, 'imageValidation': msg}
 
-        with torch.no_grad():
-            logits = self.model(self.transform(image).unsqueeze(0))
-            probs = torch.softmax(logits / self.temperature, dim=-1).squeeze(0).numpy()
+        probs = self.probabilities(image)
 
         order = np.argsort(probs)[::-1][:3]
         top_candidates = [{

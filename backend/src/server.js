@@ -3,6 +3,7 @@ const config = require('./config');
 const db = require('./db');
 const marketService = require('./services/marketService');
 const geocodingService = require('./services/geocodingService');
+const mlClient = require('./services/mlClient');
 
 async function startServer() {
   try {
@@ -12,6 +13,12 @@ async function startServer() {
       console.log(`[AgriVision] Backend API listening on port ${config.port} (${config.env}).`);
       console.log(`[AgriVision] Swagger: http://localhost:${config.port}/api-docs`);
     });
+
+    // On free hosting the ML service sleeps too: start waking it now, while the user's first
+    // page loads, instead of on the first prediction.
+    if (config.isProduction) {
+      mlClient.get('/health', 90000).catch(() => {});
+    }
 
     marketService.startBackgroundRefresh();
     // Farms saved before location lookup existed get coordinates from their village/district.

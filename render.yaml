@@ -1,15 +1,48 @@
 # ==============================================================
 # AgriVision AI - Render Blueprint (free plan)
-# Deploys the Node.js backend API only.
-#   - Website: Vercel (vercel.json forwards /api and /uploads here)
-#   - ML service: free Hugging Face Docker Space (deploy/huggingface-space)
-#   - Database: free Neon PostgreSQL
+# Deploys two services:
+#   1. agrivision-ml       Python FastAPI ML service (models served with onnxruntime,
+#                          ~300 MB RAM, fits the free 512 MB plan)
+#   2. agrivision-backend  Node.js Express API
+# The website runs on Vercel (vercel.json forwards /api and /uploads to the backend)
+# and the database on free Neon PostgreSQL.
 # Step-by-step guide: docs/DEPLOY_FREE.md
 #
 # Render asks for every `sync: false` value when the Blueprint is created.
 # ==============================================================
 
+envVarGroups:
+  # Shared secret: the backend sends it as X-Service-Token and the ML service
+  # rejects /api/* calls without it. Render generates it once for both.
+  - name: agrivision-shared
+    envVars:
+      - key: ML_SERVICE_TOKEN
+        generateValue: true
+
 services:
+  - type: web
+    name: agrivision-ml
+    runtime: python
+    plan: free
+    rootDir: ml-service
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: agrivision-shared
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      # Called server-to-server only; no browser origins.
+      - key: ML_CORS_ORIGINS
+        value: ""
+      # Free instances have a fraction of a CPU; more threads only add memory.
+      - key: ML_THREADS
+        value: "1"
+      - key: OMP_NUM_THREADS
+        value: "1"
+
   - type: web
     name: agrivision-backend
     runtime: node
@@ -19,6 +52,7 @@ services:
     startCommand: node src/server.js
     healthCheckPath: /health
     envVars:
+      - fromGroup: agrivision-shared
       - key: NODE_ENV
         value: production
       - key: JWT_SECRET
@@ -34,14 +68,15 @@ services:
         sync: false
       - key: DB_SSL
         value: "true"
-      # Hugging Face Space URL, e.g. https://<hf-user>-agrivision-ml.hf.space
+      # Public URL of the ML service above (free services cannot use Render's
+      # private network). Change it if Render gives the ML service another name.
       - key: ML_SERVICE_URL
-        sync: false
-      # Shared secret with the ML Space: put the same value in the Space's
-      # ML_SERVICE_TOKEN secret. Render generates it; copy it from the
-      # Environment tab after the first deploy.
-      - key: ML_SERVICE_TOKEN
-        generateValue: true
+        value: https://agrivision-ml.onrender.com
+      # A sleeping free ML service needs up to a minute to wake.
+      - key: ML_TIMEOUT_MS
+        value: "75000"
+      - key: ML_IMAGE_TIMEOUT_MS
+        value: "80000"
       # data.gov.in key for live Agmarknet mandi prices.
       - key: DATA_GOV_IN_API_KEY
         sync: false

@@ -1,3 +1,11 @@
-# Extra packages needed only for (re)training models. Install on top of requirements.txt.
+# Extra packages needed only for (re)training models and re-exporting the ONNX graph.
+# Install on top of requirements.txt.
 -r requirements.txt
 pyarrow>=17.0.0
+
+# CPU-only PyTorch wheels (the default PyPI torch bundles CUDA and is several GB).
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.14.1+cpu
+torchvision==0.29.1+cpu
+# torch.onnx.export needs this (python -m app.train.export_onnx).
+onnx==1.24.0
