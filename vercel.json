@@ -2,7 +2,9 @@
   "buildCommand": "cd frontend && npm ci && npm run build",
   "installCommand": "echo skip-root-install",
   "outputDirectory": "frontend/dist",
+  "regions": ["bom1"],
   "rewrites": [
+    { "source": "/api/relay/:host/:path*", "destination": "/api/relay?host=:host&path=:path*" },
     { "source": "/api/:path*", "destination": "https://agrivision-backend-kxut.onrender.com/api/:path*" },
     { "source": "/uploads/:path*", "destination": "https://agrivision-backend-kxut.onrender.com/uploads/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }

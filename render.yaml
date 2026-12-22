@@ -80,6 +80,17 @@ services:
       # data.gov.in key for live Agmarknet mandi prices.
       - key: DATA_GOV_IN_API_KEY
         sync: false
+      # Weather and mandi prices go through a relay on Vercel's Mumbai region:
+      # Open-Meteo rate-limits Render's shared addresses (429) and data.gov.in
+      # refuses servers outside India (403). See frontend/api/relay.js.
+      - key: WEATHER_API_BASE_URL
+        value: https://agrivsion.vercel.app/api/relay/api.open-meteo.com/v1
+      - key: WEATHER_ARCHIVE_URL
+        value: https://agrivsion.vercel.app/api/relay/archive-api.open-meteo.com/v1
+      - key: GEOCODING_API_URL
+        value: https://agrivsion.vercel.app/api/relay/geocoding-api.open-meteo.com/v1/search
+      - key: DATA_GOV_IN_BASE_URL
+        value: https://agrivsion.vercel.app/api/relay/api.data.gov.in/resource
       # Google Gemini key for the AI Farmer Assistant.
       - key: GEMINI_API_KEY
         sync: false

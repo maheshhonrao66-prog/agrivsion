@@ -4,7 +4,8 @@ const db = require('../db');
 const config = require('../config');
 const ml = require('./mlClient');
 
-const API_BASE = 'https://api.data.gov.in/resource';
+// DATA_GOV_IN_BASE_URL lets the cloud backend reach data.gov.in through the Mumbai relay (it refuses non-Indian servers).
+const API_BASE = (process.env.DATA_GOV_IN_BASE_URL || 'https://api.data.gov.in/resource').replace(/\/+$/, '');
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 20;
 // Days of history fetched for a commodity whose trend is requested.
