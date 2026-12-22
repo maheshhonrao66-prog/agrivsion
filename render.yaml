@@ -71,7 +71,7 @@ services:
       # Public URL of the ML service above (free services cannot use Render's
       # private network). Change it if Render gives the ML service another name.
       - key: ML_SERVICE_URL
-        value: https://agrivision-ml.onrender.com
+        value: https://agrivision-ml-ahdc.onrender.com
       # A sleeping free ML service needs up to a minute to wake.
       - key: ML_TIMEOUT_MS
         value: "75000"
