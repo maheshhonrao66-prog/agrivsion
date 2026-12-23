@@ -7,6 +7,7 @@ import { LanguageProvider } from './context/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
 import Layout from './components/Layout';
 import LoadingSpinner from './components/LoadingSpinner';
+import ServerWakeBanner from './components/ServerWakeBanner';
 
 // Enterprise Precision Ag Pages
 import Dashboard from './pages/Dashboard';
@@ -91,6 +92,7 @@ export default function App() {
         <LanguageProvider>
           <AuthProvider>
             <FarmProvider>
+              <ServerWakeBanner />
               <BrowserRouter>
               <Routes>
                 {/* Public Auth Routes */}

@@ -96,6 +96,18 @@ class YieldPredictorService:
                 problems.append(f"irrigation type '{irrigation_type}' (supported: {', '.join(self.categories['irrigation_type'])})")
             return {'status': 'UNSUPPORTED_INPUT', 'error': 'The yield model was not trained on ' + ' and '.join(problems) + '.'}
 
+        warnings = []
+        # Dry-season irrigated crops (rabi wheat, winter vegetables) get almost no rain: the water
+        # comes from irrigation. The training data has no rows below its minimum rainfall, and in it
+        # yield falls as rainfall rises for every irrigation type, so the minimum is the cautious value.
+        # Rainfed fields with that little rain stay refused: the model knows nothing about them.
+        r_min = self.ranges.get('rainfall_mm', (None, None))[0]
+        if r_min is not None and rainfall_mm < r_min and irrigation and irrigation != 'Rainfed':
+            warnings.append(f'Rainfall {rainfall_mm:g} mm is below the lowest the model was trained on ({r_min:g} mm). '
+                            f'Because the field is irrigated ({irrigation}), {r_min:g} mm was used: treat this as a rough, '
+                            'conservative estimate.')
+            rainfall_mm = r_min
+
         values = {'rainfall_mm': rainfall_mm, 'temp_c': temp_c, 'n_applied': n_applied, 'p_applied': p_applied, 'k_applied': k_applied}
         out = [f"{k} = {v} (trained on {self.ranges[k][0]:g}-{self.ranges[k][1]:g})"
                for k, v in values.items() if k in self.ranges and not (self.ranges[k][0] <= v <= self.ranges[k][1])]
@@ -104,7 +116,6 @@ class YieldPredictorService:
                     'error': 'Inputs outside the range the yield model was trained on: ' + '; '.join(out)
                              + '. Rainfall is seasonal rainfall for the crop period.'}
 
-        warnings = []
         if 'area_acres' in self.ranges and not (self.ranges['area_acres'][0] <= area_acres <= self.ranges['area_acres'][1]):
             warnings.append(f"Area {area_acres} acres is outside the training range "
                             f"({self.ranges['area_acres'][0]:g}-{self.ranges['area_acres'][1]:g}); per-acre yield may be less reliable.")
@@ -140,6 +151,7 @@ class YieldPredictorService:
             'area_acres': area_acres,
             'soil_type_used': soil,
             'irrigation_type_used': irrigation,
+            'rainfall_mm_used': float(rainfall_mm),
             'predicted_yield_kg_per_acre': predicted_yield,
             'lower_bound': lower_bound,
             'upper_bound': upper_bound,

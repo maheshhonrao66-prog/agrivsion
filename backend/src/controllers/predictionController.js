@@ -208,9 +208,15 @@ async function getModelRegistry(req, res, next) {
       db.query('SELECT * FROM model_versions ORDER BY module_type'),
       ml.get('/api/v1/models/evaluation'),
     ]);
+    // The deployed model's own version wins over the stored registry row.
+    const META_KEY = { crop_recommendation: 'crop_recommendation', disease: 'disease_model', pest: 'pest_model', weed: 'weed_model', yield: 'yield_prediction' };
+    const models = registry.rows.map((row) => {
+      const meta = live?.registry?.[META_KEY[row.module_type]];
+      return meta?.version ? { ...row, version_tag: meta.version, deployed_version: meta.version } : row;
+    });
     res.json({
       success: true,
-      models: registry.rows,
+      models,
       liveEvaluation: live, // real metadata/metrics from the ML service (null if offline)
     });
   } catch (err) {

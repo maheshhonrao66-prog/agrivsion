@@ -117,7 +117,7 @@ class DecisionEngine {
         category: 'pest_disease',
         title: `Follow up on ${name}`,
         action: `A leaf scan on ${isoDay(topDisease.created_at)} was classified as ${name} (${Math.round(topDisease.confidence * 100)}% model confidence). Inspect nearby plants and confirm with your local KVK before treating.`,
-        actionLink: '/protection/scan',
+        actionLink: '/crop-health/scan',
         evidence: {
           source: `Leaf disease classifier (${topDisease.model_version || 'version not recorded'})`,
           rule: 'Most recent non-healthy disease scan',
@@ -166,7 +166,7 @@ class DecisionEngine {
           category: 'fertilizer',
           title: `Nitrogen top-dressing window: ${activeCrop.cropName}`,
           action: `Day ${dss} after sowing, vegetative stage. This is the usual window for the first nitrogen split. Use the Fertilizer Advisor for a dose based on your soil test.`,
-          actionLink: '/production/fertilizer',
+          actionLink: '/crop-intelligence/fertilizer',
           evidence: {
             source: 'General split-application practice',
             rule: 'First N top-dressing around 20-35 days after sowing (crop-dependent)',
@@ -233,22 +233,24 @@ class DecisionEngine {
 
     // 6. Latest mandi price for the active crop (only real observations)
     if (activeCrop) {
-      const obs = await marketService.getMarketObservations(activeCrop.cropName, context.location?.state || null, 1).catch(() => []);
-      const latest = obs[0];
-      if (latest) {
+      // Typical price (median of all reporting mandis), not one mandi's figure.
+      const sum = await marketService.priceSummary(activeCrop.cropName, context.location?.state || null, 3).catch(() => null);
+      if (sum) {
+        const near = sum.local[0];
         recommendations.push({
           id: 'rec-market-rate',
           type: 'observation',
           priority: 'low',
           category: 'market',
-          title: `${latest.commodity}: ₹${latest.modal_price}/${latest.unit || 'Quintal'} at ${latest.market_mandi}`,
-          action: `Modal price on ${latest.arrival_date} at ${latest.market_mandi} (${latest.district}, ${latest.state}).`,
+          title: `${sum.commodity}: ₹${sum.median.toLocaleString('en-IN')}/quintal typical mandi price`,
+          action: `Median of ${sum.mandis} mandis on ${sum.date}; most were between ₹${sum.p10} and ₹${sum.p90}.`
+            + (near ? ` In ${context.location?.state}: ${near.market_mandi} (${near.district}) ₹${near.modal_price} on ${String(near.day).slice(0, 10)}.` : ''),
           actionLink: '/market/prices',
           evidence: {
-            source: latest.source || 'Agmarknet',
-            rule: 'Latest recorded mandi price',
-            freshness: latest.arrival_date,
-            factors: [`Min: ₹${latest.min_price}`, `Max: ₹${latest.max_price}`, `Modal: ₹${latest.modal_price}`],
+            source: 'Agmarknet (data.gov.in)',
+            rule: 'Median modal price across reporting mandis on the latest day',
+            freshness: sum.date,
+            factors: [`Median: ₹${sum.median}`, `10th-90th percentile: ₹${sum.p10}-₹${sum.p90}`, `Mandis: ${sum.mandis}`],
           },
         });
       }

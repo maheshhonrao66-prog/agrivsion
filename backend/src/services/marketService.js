@@ -53,14 +53,18 @@ function toRow(r) {
 // Everyday crop names -> Agmarknet's commodity names.
 const COMMODITY_ALIASES = {
   soybean: 'Soyabean', soya: 'Soyabean', soyabean: 'Soyabean',
-  paddy: 'Paddy(Common)', dhan: 'Paddy(Common)',
+  // Farmers sell paddy, not milled rice: "rice price" means the paddy rate.
+  paddy: 'Paddy(Common)', dhan: 'Paddy(Common)', rice: 'Paddy(Common)',
+  'gram / chickpea': 'Bengal Gram(Gram)(Whole)', 'tur (pigeon pea)': 'Red gram/Arhar/Tur(whole)',
   gram: 'Bengal Gram(Gram)(Whole)', chana: 'Bengal Gram(Gram)(Whole)', chickpea: 'Bengal Gram(Gram)(Whole)', 'bengal gram': 'Bengal Gram(Gram)(Whole)',
   tur: 'Red gram/Arhar/Tur(whole)', arhar: 'Red gram/Arhar/Tur(whole)', 'pigeon pea': 'Red gram/Arhar/Tur(whole)', 'red gram': 'Red gram/Arhar/Tur(whole)',
   moong: 'Green Gram(Moong)(Whole)', 'green gram': 'Green Gram(Moong)(Whole)', mung: 'Green Gram(Moong)(Whole)',
   urad: 'Black Gram(Urd Beans)(Whole)', 'black gram': 'Black Gram(Urd Beans)(Whole)',
   bajra: 'Bajra(Pearl Millet/Cumbu)', 'pearl millet': 'Bajra(Pearl Millet/Cumbu)',
   jowar: 'Jowar(Sorghum)', sorghum: 'Jowar(Sorghum)',
-  chilli: 'Dry Chillies', chili: 'Dry Chillies', 'red chilli': 'Dry Chillies',
+  // Most mandis report green chilli (about 17x more reports than dry chillies).
+  chilli: 'Green Chilli', chili: 'Green Chilli', 'green chilli': 'Green Chilli',
+  'red chilli': 'Dry Chillies', 'dry chilli': 'Dry Chillies',
   okra: 'Bhindi(Ladies Finger)', bhindi: 'Bhindi(Ladies Finger)', 'ladies finger': 'Bhindi(Ladies Finger)',
   brinjal: 'Brinjal', eggplant: 'Brinjal',
 };
@@ -307,6 +311,43 @@ class MarketService {
   }
 
   /**
+   * Price summary for a chat answer: the day's median across all reporting mandis (with the
+   * spread), and the latest reports from the farmer's state. Exact commodity name only, so
+   * "Onion" never picks up "Onion Green". Returns null when nothing is stored.
+   */
+  async priceSummary(commodity, state = null, limit = 5) {
+    const name = await this.resolveCommodity(commodity);
+    const day = (await db.query(
+      `SELECT arrival_date::text AS date, COUNT(*)::int AS mandis,
+              percentile_cont(0.5) WITHIN GROUP (ORDER BY modal_price) AS median,
+              percentile_cont(0.1) WITHIN GROUP (ORDER BY modal_price) AS p10,
+              percentile_cont(0.9) WITHIN GROUP (ORDER BY modal_price) AS p90
+         FROM market_observations
+        WHERE LOWER(commodity) = LOWER($1)
+          AND arrival_date = (SELECT MAX(arrival_date) FROM market_observations WHERE LOWER(commodity) = LOWER($1))
+        GROUP BY arrival_date`,
+      [name]
+    )).rows[0];
+    if (!day) return null;
+    const local = state ? (await db.query(
+      `SELECT market_mandi, district, modal_price, min_price, max_price, arrival_date::text AS day FROM market_observations
+        WHERE LOWER(commodity) = LOWER($1) AND LOWER(state) = LOWER($2)
+          AND arrival_date >= (SELECT MAX(arrival_date) FROM market_observations WHERE LOWER(commodity) = LOWER($1)) - 7
+        ORDER BY arrival_date DESC, market_mandi LIMIT $3`,
+      [name, state, limit]
+    )).rows : [];
+    return {
+      commodity: name,
+      date: String(day.date).slice(0, 10),
+      mandis: day.mandis,
+      median: Math.round(Number(day.median)),
+      p10: Math.round(Number(day.p10)),
+      p90: Math.round(Number(day.p90)),
+      local,
+    };
+  }
+
+  /**
    * Agmarknet's exact commodity name for what the farmer typed ("onion" -> "Onion",
    * "bhindi" -> "Bhindi(Ladies Finger)"). Exact matches win over partial ones.
    */
@@ -363,7 +404,12 @@ class MarketService {
     const name = await this.resolveCommodity(commodity.trim());
 
     let series = await this.dailySeries(name, state);
-    if (series.length < MIN_FORECAST_DAYS && this.isConfigured) {
+    // Only download history for a commodity some mandi has reported: an unknown or misspelled
+    // name would otherwise cost HISTORY_DAYS data.gov.in calls on every request.
+    const known = series.length > 0 || (await db.query(
+      'SELECT 1 FROM market_observations WHERE LOWER(commodity) = LOWER($1) LIMIT 1', [name]
+    )).rows.length > 0;
+    if (known && series.length < MIN_FORECAST_DAYS && this.isConfigured) {
       // Wait a limited time so the browser does not time out; the download continues
       // in the background and the next request finds the history stored.
       const backfill = this.backfillHistory(name, state).then(() => 'done', (err) => {

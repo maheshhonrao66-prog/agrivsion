@@ -23,6 +23,55 @@ const { v4: uuidv4 } = require('uuid');
 // Whole-word match for Devanagari terms (JS \b does not work for Devanagari).
 const devWord = (...words) => new RegExp(`(?<![\\u0900-\\u097F])(?:${words.join('|')})(?![\\u0900-\\u097F])`);
 
+/*
+ * Crop names in English, Hindi and Marathi. Devanagari entries are word STARTS, because Marathi
+ * and Hindi inflect the noun: कांदा -> कांद्याचा, गहू -> गव्हाचा, बटाटा -> बटाट्याचा. Stems that
+ * also start unrelated words are matched as whole words instead (मका vs मकान, धान vs धान्य).
+ */
+const devStart = (...stems) => new RegExp(`(?<![\\u0900-\\u097F])(?:${stems.join('|')})`);
+const CROP_PATTERNS = [
+  ['Groundnut', /\b(groundnuts?|peanuts?)\b/, devStart('शेंगदाण', 'भुईमूग', 'मूंगफली', 'मुंगफली')],
+  ['Moong', /\b(moong|mung|green gram)\b/, devStart('मूग', 'मूंग(?!फली)')],
+  ['Urad', /\b(urad|black gram)\b/, devStart('उडीद', 'उड़द', 'उडद')],
+  ['Tur (Pigeon pea)', /\b(tur|toor|arhar|pigeon ?peas?|red gram)\b/, devStart('तूर', 'तुरी', 'अरहर')],
+  ['Gram / Chickpea', /\b(chickpeas?|chana|gram)\b/, devStart('हरभर', 'चना', 'चने', 'चण')],
+  ['Tomato', /\btomato(es)?\b/, devStart('टोमॅट', 'टोमट', 'टमाट')],
+  ['Onion', /\bonions?\b/, devStart('कांद', 'प्याज')],
+  ['Potato', /\bpotato(es)?\b/, devStart('बटाट', 'आलू')],
+  ['Rice', /\b(rice|paddy|dhan)\b/, devStart('भात', 'तांदूळ', 'तांदळ', 'चावल'), devWord('धान')],
+  ['Wheat', /\bwheat\b/, devStart('गहू', 'गव्ह', 'गेहू')],
+  ['Sugarcane', /\bsugar ?cane\b/, devStart('ऊस', 'उसाच', 'उसाल', 'गन्न')],
+  ['Cotton', /\bcotton\b/, devStart('कापूस', 'कापस', 'कपास')],
+  ['Soybean', /\b(soya?beans?|soya)\b/, devStart('सोयाबीन', 'सोयाबिन')],
+  ['Maize', /\b(maize|corn)\b/, devStart('मक्या', 'मक्का', 'मक्के'), devWord('मका')],
+  ['Pomegranate', /\bpomegranates?\b/, devStart('डाळिंब', 'अनार')],
+  ['Chilli', /\b(chill?i(es)?|chilly|mirchi)\b/, devStart('मिरची', 'मिरच्या', 'मिर्च')],
+  ['Garlic', /\bgarlic\b/, devStart('लसूण', 'लसण', 'लहसुन')],
+  ['Grapes', /\bgrapes?\b/, devStart('द्राक्ष', 'अंगूर')],
+  ['Banana', /\bbananas?\b/, devStart('केळ')],
+  ['Bajra', /\b(bajra|pearl millet)\b/, devStart('बाजरी', 'बाजरा')],
+  ['Jowar', /\b(jowar|sorghum)\b/, devStart('ज्वारी', 'ज्वार')],
+  ['Mustard', /\bmustard\b/, devStart('मोहरी', 'सरसों', 'सरसो')],
+  ['Brinjal', /\b(brinjals?|eggplants?|baingan)\b/, devStart('वांग', 'बैंगन')],
+  ['Okra', /\b(okra|bhindi|ladies? fingers?)\b/, devStart('भेंडी', 'भिंडी')],
+  ['Turmeric', /\b(turmeric|haldi)\b/, devStart('हळद', 'हल्दी')],
+  ['Ginger', /\bginger\b/, devStart('अदरक')],
+  ['Cauliflower', /\bcauliflowers?\b/, devStart('फ्लॉवर', 'फूलकोबी', 'फुलकोबी', 'फूलगोभी', 'फूल गोभी')],
+  ['Cabbage', /\bcabbages?\b/, devStart('कोबी', 'पत्ता ?गोभी', 'पत्तागोभी')],
+];
+
+/** The crop named first in the message (by position), or null. */
+function detectCropName(text) {
+  let best = null;
+  for (const [name, ...patterns] of CROP_PATTERNS) {
+    for (const re of patterns) {
+      const m = re.exec(text);
+      if (m && (!best || m.index < best.index)) best = { name, index: m.index };
+    }
+  }
+  return best ? best.name : null;
+}
+
 const CULTIVATION_RE = new RegExp([
   String.raw`\b(seed ?rate|seeding rate|seeds? per (acre|hectare|ha)|how much seeds?|sowing (time|date|window|season|method)|`
     + String.raw`when (should|do|can) i (sow|plant|transplant)|when to (sow|plant|transplant)|best time to (sow|plant|transplant)|`
@@ -223,9 +272,15 @@ class ConsultationService {
    */
   detectLanguage(text, preferred = 'en') {
     if (!text) return preferred;
-    // Marathi specific characters: ळ, or common Marathi words
-    if (/[\u0933]/.test(text) || /(काय|करावे|कधी|शेतात|पिकाला|पाऊस|खत|पाणी|हवामान|भाव|कशी|आहे|नाही|टोमॅटो|कांदा|ऊस|भात|गहू|हरभरा|तण)/i.test(text)) {
-      return 'mr';
+    // Words only one of the two languages uses ("भाव" is in both, so it decides nothing).
+    // Counted, so one shared-looking word cannot outvote a sentence's grammar.
+    const count = (re) => (text.match(re) || []).length;
+    const mr = count(/[\u0933]/g) + count(/(काय|करावे|कधी|शेतात|पिकाला|पाऊस|खत|पाणी|हवामान|कशी|आहे|आहेत|नाही|किती|टोमॅटो|कांद|ऊस|भात|गहू|गव्ह|हरभरा|तण|बटाट|आजचा|दर किती|साठी|मध्ये)/g);
+    const hi = count(/(क्या|है|हैं|कैसे|बताएं|बताइए|बताओ|करें|करना|चाहिए|कब|मेरी|मेरा|मेरे|में|गेहूं|गेहूँ|प्याज|कपास|टमाटर|आलू|पानी|खेत|बारिश|फसल)/g);
+    if (mr || hi) {
+      if (mr > hi) return 'mr';
+      if (hi > mr) return 'hi';
+      return preferred === 'mr' || preferred === 'hi' ? preferred : 'mr';
     }
     // Hindi Devanagari or keywords
     if (/[\u0900-\u097F]/.test(text)) {
@@ -289,26 +344,10 @@ class ConsultationService {
       isNextWeek: text.includes('week') || text.includes('आठवडा') || text.includes('हफ्ता'),
     };
 
-    const cropMap = {
-      tomato: 'Tomato', टोमॅटो: 'Tomato', टमाटर: 'Tomato',
-      onion: 'Onion', कांदा: 'Onion', प्याज: 'Onion',
-      rice: 'Rice', भात: 'Rice', धान: 'Rice', चावल: 'Rice',
-      sugarcane: 'Sugarcane', ऊस: 'Sugarcane', गन्ना: 'Sugarcane',
-      cotton: 'Cotton', कापूस: 'Cotton', कपास: 'Cotton',
-      soybean: 'Soybean', सोयाबीन: 'Soybean',
-      maize: 'Maize', मका: 'Maize', मक्का: 'Maize',
-      wheat: 'Wheat', गहू: 'Wheat', गेहूं: 'Wheat',
-      chickpea: 'Gram / Chickpea', gram: 'Gram / Chickpea', हरभरा: 'Gram / Chickpea', चना: 'Gram / Chickpea',
-      potato: 'Potato', बटाटा: 'Potato', आलू: 'Potato',
-      pomegranate: 'Pomegranate', डाळिंब: 'Pomegranate', अनार: 'Pomegranate'
-    };
-
-    for (const [key, cropName] of Object.entries(cropMap)) {
-      if (text.includes(key)) {
-        entities.crop = cropName;
-        entities.commodity = cropName;
-        break;
-      }
+    const crop = detectCropName(text);
+    if (crop) {
+      entities.crop = crop;
+      entities.commodity = crop;
     }
 
     const locations = ['pune', 'nashik', 'baramati', 'nagpur', 'solapur', 'kolhapur', 'aurangabad', 'sambhajinagar', 'amravati', 'mumbai', 'sangli', 'satara'];
@@ -454,13 +493,32 @@ class ConsultationService {
         );
       } else {
         const state = context?.location?.state || null;
-        let obs = await marketService.getMarketObservations(commodity, state, 5);
-        if (!obs.length && state) obs = await marketService.getMarketObservations(commodity, null, 5);
-        if (obs.length) {
-          const list = obs.map((o) => `• ${o.market_mandi} (${o.district}, ${o.state}): ₹${o.modal_price}/${o.unit || 'Quintal'} `
-            + `(${L('min', 'न्यूनतम', 'किमान')} ₹${o.min_price}, ${L('max', 'अधिकतम', 'कमाल')} ₹${o.max_price}), ${o.arrival_date}`).join('\n');
-          responseText = `🏪 **${commodity}: ${L('latest mandi prices', 'ताज़ा मंडी भाव', 'ताजे बाजारभाव')}**\n\n${list}\n\n${L('Source', 'स्रोत', 'स्रोत')}: Agmarknet (data.gov.in)`;
-          evidenceData = { source: 'Agmarknet (data.gov.in)', latestDate: obs[0].arrival_date };
+        const sum = await marketService.priceSummary(commodity, state, 5);
+        if (sum) {
+          const inr = (v) => `₹${Number(v).toLocaleString('en-IN')}`;
+          const perKg = (v) => `₹${(Number(v) / 100).toFixed(1)}/kg`;
+          const lines = [
+            `🏪 **${sum.commodity}: ${L('mandi prices', 'मंडी भाव', 'बाजारभाव')} (${sum.date})**`,
+            '',
+            `• ${L('Typical price across India', 'पूरे भारत में सामान्य भाव', 'संपूर्ण भारतातील सर्वसाधारण भाव')}: **${inr(sum.median)}/${L('quintal', 'क्विंटल', 'क्विंटल')}** (${perKg(sum.median)}), `
+              + L(`median of ${sum.mandis} mandis`, `${sum.mandis} मंडियों का माध्यिका भाव`, `${sum.mandis} बाजार समित्यांचा मध्य भाव`),
+            `• ${L('Most mandis were between', 'अधिकतर मंडियों में भाव', 'बहुतेक बाजारांत भाव')} ${inr(sum.p10)} – ${inr(sum.p90)}`,
+          ];
+          if (sum.local.length) {
+            lines.push('', `**${L(`Mandis in ${state}`, `${state} की मंडियाँ`, `${state} मधील बाजार`)}:**`);
+            for (const o of sum.local) {
+              lines.push(`• ${o.market_mandi} (${o.district}): ${inr(o.modal_price)} (${L('min', 'न्यूनतम', 'किमान')} ${inr(o.min_price)}, `
+                + `${L('max', 'अधिकतम', 'कमाल')} ${inr(o.max_price)}), ${String(o.day).slice(0, 10)}`);
+            }
+          } else if (state) {
+            lines.push('', L(`No mandi in ${state} reported ${sum.commodity} in the last week.`,
+              `पिछले सप्ताह ${state} की किसी मंडी ने ${sum.commodity} का भाव नहीं भेजा।`,
+              `गेल्या आठवड्यात ${state} मधील कोणत्याही बाजाराने ${sum.commodity} चा भाव नोंदवला नाही.`));
+          }
+          lines.push('', L('See Market Prices for the 14-day likely price range.', '14 दिनों की संभावित भाव सीमा के लिए "मंडी भाव" पेज देखें।',
+            '14 दिवसांच्या संभाव्य भावासाठी "बाजारभाव" पान पहा.'), `${L('Source', 'स्रोत', 'स्रोत')}: Agmarknet (data.gov.in)`);
+          responseText = lines.join('\n');
+          evidenceData = { source: 'Agmarknet (data.gov.in)', latestDate: sum.date, mandis: sum.mandis };
         } else if (marketService.isConfigured) {
           responseText = L(
             `No mandi price records for ${commodity} have been collected yet.`,

@@ -359,3 +359,16 @@ def test_market_outlook_flat_prices_still_have_a_range():
     t = res['forecast_trajectory'][-1]
     assert t['lower_bound'] < 2425 < t['upper_bound']
     assert res['recent_14d_change_pct'] == 0.0
+
+
+def test_yield_irrigated_dry_season_uses_model_minimum_rainfall():
+    """Rabi wheat on an irrigated field gets ~0 mm rain: estimated at the model minimum, with a warning."""
+    res = yield_predictor_service.predict('wheat', 2.0, 'Black', 'Drip', 0.0, 20.0, 50.0, 25.0, 15.0)
+    assert res['status'] == 'ANALYSIS_COMPLETE'
+    assert res['rainfall_mm_used'] == yield_predictor_service.ranges['rainfall_mm'][0]
+    assert any('irrigated' in w for w in res['warnings'])
+
+
+def test_yield_rainfed_dry_season_is_refused():
+    res = yield_predictor_service.predict('wheat', 2.0, 'Black', 'Rainfed', 5.0, 20.0, 50.0, 25.0, 15.0)
+    assert res['status'] == 'UNSUPPORTED_INPUT'

@@ -274,9 +274,12 @@ export default function Dashboard() {
         {latestPrice ? (
           <MetricCard
             title={`Mandi price · ${activeCropName}`}
-            value={`₹${Number(latestPrice.modal_price).toLocaleString('en-IN')}`}
+            value={`₹${Number(forecast.available ? forecast.current_price_inr_per_quintal : latestPrice.modal_price).toLocaleString('en-IN')}`}
             unit="/qtl"
-            subtitle={`${latestPrice.mandi}, ${latestPrice.date}${forecast.available && forecast.trend_direction ? ` · trend ${forecast.trend_direction}` : ''}`}
+            subtitle={forecast.available
+              ? `Typical price (median of ${forecast.observed_history?.[forecast.observed_history.length - 1]?.mandis ?? 'all'} mandis), ${forecast.last_observation_date}`
+                + (forecast.likely_range_inr_per_quintal ? ` · next 14 days likely ₹${Math.round(forecast.likely_range_inr_per_quintal[0])}–${Math.round(forecast.likely_range_inr_per_quintal[1])}` : '')
+              : `${latestPrice.mandi}, ${latestPrice.date}`}
             icon={Store}
             status="neutral"
           />
