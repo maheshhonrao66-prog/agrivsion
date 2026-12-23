@@ -47,9 +47,26 @@ DATA_ROOT = os.path.abspath(os.path.join(BASE_DIR, '..', '..', 'data', 'raw'))
 CACHE_DIR = os.path.join(DATA_ROOT, '_vision_cache')
 RUNS_DIR = os.path.join(DATA_ROOT, '_vision_runs')
 
-# Sources in the cache
-PV_TRAIN, PV_TEST, PD_TRAIN, PD_TEST, IP_TRAIN, IP_VAL, IP_TEST = range(7)
-SOURCE_NAMES = ['pv_train', 'pv_test', 'pd_train', 'pd_test', 'ip_train', 'ip_val', 'ip_test']
+# Sources in the cache (7/8: Indian-crop datasets added in v6, split here because they ship without one)
+PV_TRAIN, PV_TEST, PD_TRAIN, PD_TEST, IP_TRAIN, IP_VAL, IP_TEST, IN_TRAIN, IN_TEST = range(9)
+SOURCE_NAMES = ['pv_train', 'pv_test', 'pd_train', 'pd_test', 'ip_train', 'ip_val', 'ip_test', 'in_train', 'in_test']
+
+# v6 Indian field-crop datasets -> app classes
+LEAFSCAN_DIRS = {  # huggingface.co/datasets/ipartzix/LeafScanAI (CC BY 4.0); rice + wheat folders only
+    'Rice___Brown_Spot': 'Rice___Brown_spot', 'Rice___Healthy': 'Rice___healthy', 'Rice___Leaf_Blast': 'Rice___Blast',
+    'Wheat___Brown_Rust': 'Wheat___Brown_rust', 'Wheat___Healthy': 'Wheat___healthy', 'Wheat___Yellow_Rust': 'Wheat___Yellow_rust',
+}
+AGML_LABELS = {  # Project-AgML cotton (CC BY-NC 4.0) and COLD chili (CC BY 4.0), raw images only
+    'Alternaria_Leaf': 'Cotton___Alternaria_leaf_spot', 'Bacterial_Blight': 'Cotton___Bacterial_blight',
+    'Fusarium_Wilt': 'Cotton___Fusarium_wilt', 'Healthy_Leaf': 'Cotton___healthy',
+    'Verticillium_Wilt': 'Cotton___Verticillium_wilt',
+    'cercospora': 'Chilli___Cercospora_leaf_spot', 'healthy': 'Chilli___healthy',
+    'mites_and_trips': 'Chilli___Mites_and_thrips_damage', 'nutritional': 'Chilli___Nutrient_deficiency',
+    'powdery mildew': 'Chilli___Powdery_mildew',
+}
+# The chili parquet stores plain integer labels; names from its dataset card.
+AGML_FALLBACK_NAMES = {'agml_chili': ['cercospora', 'healthy', 'mites_and_trips', 'nutritional', 'powdery mildew']}
+IN_TEST_FRAC = 0.15
 TASK_DISEASE, TASK_PEST = 0, 1
 NO_PEST_IDX = PEST_MODEL_CLASSES.index(NO_PEST_CLASS)
 CACHE_SHORT_SIDE = 288
@@ -194,6 +211,100 @@ def build_cache(args):
     print('Cache written:', counts, f'{lengths.sum() / 2**30:.2f} GB')
 
 
+def _dhash(jpeg):
+    """64-bit difference hash: near-identical photos (re-saved, resized) get the same value."""
+    g = Image.open(io.BytesIO(jpeg)).convert('L').resize((9, 8), Image.BILINEAR)
+    a = np.asarray(g, dtype=np.int16)
+    bits = (a[:, 1:] > a[:, :-1]).flatten()
+    return int(np.packbits(bits).view('>u8')[0])
+
+
+def _agml_label_names(path, sub=None):
+    info = json.loads((pq.read_schema(path).metadata or {})[b'huggingface'])
+    names = info['info']['features']['label'].get('names')
+    return names or AGML_FALLBACK_NAMES[sub]
+
+
+def add_indian_sources(args):
+    """Appends the v6 Indian-crop datasets to the existing cache (sources IN_TRAIN / IN_TEST).
+
+    These datasets have no official test split, so one is made here: exact and near-duplicate
+    photos (same dHash) are grouped and a whole group always lands in the same split, so
+    copies of a test photo can never be trained on.
+    """
+    pool = ThreadPoolExecutor(max_workers=max(2, (os.cpu_count() or 4) - 1))
+    raw, labels = [], []
+    ls_root = os.path.join(DATA_ROOT, 'leafscanai')
+    for folder, cls in LEAFSCAN_DIRS.items():
+        files = sorted(glob.glob(os.path.join(ls_root, folder, '*')))
+        for f in files:
+            with open(f, 'rb') as fh:
+                raw.append(fh.read())
+            labels.append(DISEASE_CLASSES.index(cls))
+        print(f'  leafscanai/{folder}: {len(files)}', flush=True)
+    for sub in ('agml_cotton', 'agml_chili'):
+        for path in sorted(glob.glob(os.path.join(DATA_ROOT, sub, 'raw', '*.parquet'))):
+            names = _agml_label_names(path, sub)
+            t = pq.read_table(path, columns=['image', 'label'])
+            n = 0
+            for cell, lab in zip(t.column('image').to_pylist(), t.column('label').to_pylist()):
+                cls = AGML_LABELS.get(names[lab] if isinstance(lab, int) else lab)
+                if cls is None:
+                    continue
+                raw.append(cell['bytes'] if isinstance(cell, dict) else cell)
+                labels.append(DISEASE_CLASSES.index(cls)); n += 1
+            print(f'  {sub}/{os.path.basename(path)}: {n} (labels {names})', flush=True)
+
+    enc = list(pool.map(_from_bytes, raw))
+    keep = [i for i, b in enumerate(enc) if b is not None]
+    enc = [enc[i] for i in keep]
+    labels = np.array([labels[i] for i in keep])
+    hashes = np.array(list(pool.map(_dhash, enc)), dtype=np.uint64)
+    print(f'  decoded {len(enc)} images; {len(np.unique(hashes))} distinct after near-duplicate grouping', flush=True)
+
+    # One copy per (class, hash): duplicates add nothing and would overweight a photo.
+    seen, uniq = set(), []
+    for i, (h, y) in enumerate(zip(hashes.tolist(), labels.tolist())):
+        if (h, y) not in seen:
+            seen.add((h, y)); uniq.append(i)
+    rng = np.random.default_rng(args.seed)
+    source = np.full(len(enc), -1, dtype=np.int8)
+    for c in np.unique(labels):
+        idx = np.array([i for i in uniq if labels[i] == c])
+        rng.shuffle(idx)
+        n_test = max(5, int(round(IN_TEST_FRAC * len(idx))))
+        source[idx[:n_test]] = IN_TEST
+        source[idx[n_test:]] = IN_TRAIN
+    # A hash that ended up in test may not appear in train under another class either.
+    test_hashes = set(hashes[source == IN_TEST].tolist())
+    source[(source == IN_TRAIN) & np.isin(hashes, list(test_hashes))] = -1
+    sel = np.where(source >= 0)[0]
+
+    idx_path = os.path.join(CACHE_DIR, 'index.npz')
+    old = dict(np.load(idx_path))
+    base = old['source'] < IN_TRAIN  # drop entries from a previous add, keep the original sources
+    end = int((old['offsets'][base] + old['lengths'][base]).max())
+    bin_path = os.path.join(CACHE_DIR, 'images.bin')
+    with open(bin_path, 'r+b') as f:
+        f.truncate(end)
+        f.seek(end)
+        lengths = []
+        for i in sel:
+            f.write(enc[i]); lengths.append(len(enc[i]))
+    lengths = np.array(lengths, dtype=np.int64)
+    offsets = end + np.concatenate([[0], np.cumsum(lengths)[:-1]]).astype(np.int64)
+    np.savez(idx_path,
+             offsets=np.concatenate([old['offsets'][base], offsets]),
+             lengths=np.concatenate([old['lengths'][base], lengths]),
+             label=np.concatenate([old['label'][base], labels[sel].astype(np.int16)]),
+             source=np.concatenate([old['source'][base], source[sel]]),
+             group=np.concatenate([old['group'][base], hashes[sel].astype(np.int64)]))
+    per = {DISEASE_CLASSES[c]: (int(((labels[sel] == c) & (source[sel] == IN_TRAIN)).sum()),
+                                int(((labels[sel] == c) & (source[sel] == IN_TEST)).sum()))
+           for c in np.unique(labels)}
+    print('Added (train, test) per class:', json.dumps(per, indent=1))
+
+
 # --------------------------------------------------------------------------- training
 
 def _torch():
@@ -282,7 +393,15 @@ def split_indices(seed):
     val_groups = set(groups[:int(0.12 * len(groups))].tolist())  # by source photo: no leakage
     pd_val = np.array([i for i in pd_tr if group[i] in val_groups])
     pd_fit = np.setdiff1d(pd_tr, pd_val)
+    # Indian-crop data: 12% of near-duplicate groups (dHash) of the train part for validation.
+    in_tr = np.where(source == IN_TRAIN)[0]
+    in_groups = np.unique(group[in_tr])
+    rng.shuffle(in_groups)
+    in_val_groups = set(in_groups[:int(0.12 * len(in_groups))].tolist())
+    in_val = np.array([i for i in in_tr if group[i] in in_val_groups], dtype=np.int64)
+    in_fit = np.setdiff1d(in_tr, in_val)
     return dict(label=label, source=source, pv_fit=pv_fit, pv_val=pv_val, pd_fit=pd_fit, pd_val=pd_val,
+                in_fit=in_fit, in_val=in_val, in_test=np.where(source == IN_TEST)[0],
                 ip_fit=np.where(source == IP_TRAIN)[0], ip_val=np.where(source == IP_VAL)[0],
                 pv_test=np.where(source == PV_TEST)[0], pd_test=np.where(source == PD_TEST)[0],
                 ip_test=np.where(source == IP_TEST)[0])
@@ -290,11 +409,13 @@ def split_indices(seed):
 
 class MixedBatchSampler:
     """Each batch: bd disease items + bp pest items. Disease mixes PlantVillage with PlantDoc
-    field crops (field_frac); pest mixes IP102 with leaf photos as 'no insect' (neg_frac)."""
+    field crops (field_frac) and Indian-crop photos (in_frac); pest mixes IP102 with leaf photos as
+    'no insect' (neg_frac)."""
 
-    def __init__(self, s, steps, bd, bp, field_frac, neg_frac, seed):
+    def __init__(self, s, steps, bd, bp, field_frac, neg_frac, seed, in_frac=0.0):
         self.s, self.steps, self.bd, self.bp = s, steps, bd, bp
         self.field_frac, self.neg_frac, self.seed, self.epoch = field_frac, neg_frac, seed, 0
+        self.in_frac = in_frac if len(s.get('in_fit', [])) else 0.0
 
     def __len__(self):
         return self.steps
@@ -304,10 +425,13 @@ class MixedBatchSampler:
         rng = np.random.default_rng(self.seed + 1000 * self.epoch)
         self.epoch += 1
         lab = s['label']
-        neg_pool = np.concatenate([s['pv_fit'], s['pd_fit']])
+        neg_pool = np.concatenate([s['pv_fit'], s['pd_fit'], s.get('in_fit', np.array([], dtype=np.int64))])
         for _ in range(self.steps):
-            nf = rng.binomial(self.bd, self.field_frac)
-            d = np.concatenate([rng.choice(s['pv_fit'], self.bd - nf), rng.choice(s['pd_fit'], nf)])
+            nf, ni, _ = rng.multinomial(self.bd, [self.field_frac, self.in_frac, 1 - self.field_frac - self.in_frac])
+            parts = [rng.choice(s['pv_fit'], self.bd - nf - ni), rng.choice(s['pd_fit'], nf)]
+            if ni:
+                parts.append(rng.choice(s['in_fit'], ni))
+            d = np.concatenate(parts)
             nn_ = rng.binomial(self.bp, self.neg_frac)
             p_ins = rng.choice(s['ip_fit'], self.bp - nn_)
             p_neg = rng.choice(neg_pool, nn_)
@@ -374,13 +498,14 @@ def train(args):
     loss_d = nn.CrossEntropyLoss(label_smoothing=0.1)
     scaler = torch.amp.GradScaler('cuda')
 
-    sampler = MixedBatchSampler(s, args.steps, args.bd, args.bp, args.field_frac, args.neg_frac, args.seed)
+    sampler = MixedBatchSampler(s, args.steps, args.bd, args.bp, args.field_frac, args.neg_frac, args.seed,
+                                in_frac=args.in_frac)
     loader = torch.utils.data.DataLoader(CacheDataset(train=True), batch_sampler=sampler,
                                          num_workers=args.workers, persistent_workers=True, pin_memory=True,
                                          prefetch_factor=4)
 
-    val_d = [(int(i), 0, int(lab[i])) for i in np.concatenate([s['pv_val'], s['pd_val']])]
-    n_pv_val = len(s['pv_val'])
+    val_d = [(int(i), 0, int(lab[i])) for i in np.concatenate([s['pv_val'], s['pd_val'], s['in_val']])]
+    n_pv_val, n_pd_val = len(s['pv_val']), len(s['pd_val'])
     val_p = [(int(i), 1, int(lab[i])) for i in s['ip_val']]
 
     # Validation loaders are created once: on Windows, starting worker processes each epoch idles the GPU ~1 min.
@@ -416,10 +541,14 @@ def train(args):
         yd = np.array([v[2] for v in val_d]); yp = np.array([v[2] for v in val_p])
         dpred = dl.argmax(1).numpy()
         pv_acc = float((dpred[:n_pv_val] == yd[:n_pv_val]).mean())
-        pd_acc = float((dpred[n_pv_val:] == yd[n_pv_val:]).mean())
+        e = n_pv_val + n_pd_val
+        pd_acc = float((dpred[n_pv_val:e] == yd[n_pv_val:e]).mean())
+        in_acc = float((dpred[e:] == yd[e:]).mean()) if len(yd) > e else None
         ip_acc = float((pl.argmax(1).numpy() == yp).mean())
-        score = (pv_acc + pd_acc + ip_acc) / 3
+        parts = [pv_acc, pd_acc, ip_acc] + ([in_acc] if in_acc is not None else [])
+        score = sum(parts) / len(parts)
         rec = dict(epoch=epoch, pv_val=round(pv_acc, 4), plantdoc_val=round(pd_acc, 4), ip102_val=round(ip_acc, 4),
+                   indian_val=None if in_acc is None else round(in_acc, 4),
                    score=round(score, 4), minutes=round((time.time() - t0) / 60, 1))
         history.append(rec)
         print('VAL', json.dumps(rec), flush=True)
@@ -454,12 +583,14 @@ def finalize(run, arch, s, workers, target_accuracy, seed):
     rng = np.random.default_rng(seed)
 
     # ---- disease: temperature on validation (PlantVillage + PlantDoc val), test on both test sets
-    dv_items = items(np.concatenate([s['pv_val'], s['pd_val']]), 0)
+    dv_items = items(np.concatenate([s['pv_val'], s['pd_val'], s['in_val']]), 0)
     dv, _, _ = run_inference(model, dv_items, workers, device)
     yv = torch.tensor([v[2] for v in dv_items])
     T_d = fit_temperature(dv, yv.numpy())
     res = {}
-    for name in ('pv_test', 'pd_test'):
+    for name in ('pv_test', 'pd_test', 'in_test'):
+        if not len(s[name]):
+            continue
         it = items(s[name], 0)
         lg, _, _ = run_inference(model, it, workers, device)
         y = np.array([v[2] for v in it])
@@ -476,8 +607,8 @@ def finalize(run, arch, s, workers, target_accuracy, seed):
         print(name, {k: v for k, v in res[name].items() if k != 'per_class_accuracy'}, flush=True)
 
     # ---- pest: same protocol as train_pest_classifier (temperature, threshold, OOD centroids)
-    neg_tr = rng.choice(np.concatenate([s['pv_fit'], s['pd_fit']]), 2500, replace=False)
-    neg_va = rng.choice(np.concatenate([s['pv_val'], s['pd_val']]), 500, replace=False)
+    neg_tr = rng.choice(np.concatenate([s['pv_fit'], s['pd_fit'], s['in_fit']]), 2500, replace=False)
+    neg_va = rng.choice(np.concatenate([s['pv_val'], s['pd_val'], s['in_val']]), 500, replace=False)
     neg_te = rng.choice(s['pv_test'], 1000, replace=False)
     pv_items = items(s['ip_val'], 1) + items(neg_va, 1, NO_PEST_IDX)
     pt_items = items(s['ip_test'], 1) + items(neg_te, 1, NO_PEST_IDX)
@@ -564,18 +695,24 @@ def install(args):
     with open(os.path.join(MODELS_DIR, 'disease_model_meta.json')) as f:
         dm = json.load(f)
     pv, pdt = sm['disease']['pv_test'], sm['disease']['pd_test']
+    ind = sm['disease'].get('in_test')
     dm.update({
-        'version': '5.0.0',
+        'version': '6.0.0' if ind else '5.0.0',
+        'class_order': DISEASE_CLASSES,
+        'classes_count': len(DISEASE_CLASSES),
         'architecture': f'{arch_label} (ImageNet-pretrained, fully fine-tuned multi-task with the pest head) + linear head, temperature-scaled softmax',
         'backbone_arch': sm['arch'],
         'feature_dim': sm['in_features'],
         'softmax_temperature': sm['disease_temperature'],
         'dataset': {
-            'name': 'PlantVillage (38 classes, lab photos) + PlantDoc field photos (leaf crops mapped to the same classes)',
-            'source': 'huggingface.co/datasets/BrandonFors/Plant-Diseases-PlantVillage-Dataset; huggingface.co/datasets/agyaatcoder/PlantDoc (Singh et al., CoDS-COMAD 2020)',
-            'license': 'PlantVillage: CC BY-SA 4.0; PlantDoc: CC BY 4.0',
-            'train_images_used': sm['counts']['pv_fit'] + sm['counts']['pd_fit'],
-            'calibration_images': sm['counts']['pv_val'] + sm['counts']['pd_val'],
+            'name': ('PlantVillage (lab photos) + PlantDoc field photos'
+                     + (' + Indian field crops: rice and wheat (LeafScanAI), cotton (AgML), chilli (COLD)' if ind else '')),
+            'source': ('huggingface.co/datasets/BrandonFors/Plant-Diseases-PlantVillage-Dataset; huggingface.co/datasets/agyaatcoder/PlantDoc (Singh et al., CoDS-COMAD 2020)'
+                       + ('; huggingface.co/datasets/ipartzix/LeafScanAI; huggingface.co/datasets/Project-AgML/cotton_leaf_disease_classification; huggingface.co/datasets/Project-AgML/COLD_chili_leaf_disease_classification' if ind else '')),
+            'license': 'PlantVillage: CC BY-SA 4.0; PlantDoc: CC BY 4.0' + ('; LeafScanAI: CC BY 4.0; AgML cotton: CC BY-NC 4.0 (non-commercial); COLD chili: CC BY 4.0' if ind else ''),
+            'train_images_used': sm['counts']['pv_fit'] + sm['counts']['pd_fit'] + sm['counts'].get('in_fit', 0),
+            'calibration_images': sm['counts']['pv_val'] + sm['counts']['pd_val'] + sm['counts'].get('in_val', 0),
+            'indian_crop_test_images': ind['images'] if ind else 0,
             'test_images': pv['images'],
             'field_test_images': pdt['images'],
         },
@@ -585,10 +722,16 @@ def install(args):
             'per_class_accuracy': pv['per_class_accuracy'],
             'field_test_accuracy': pdt['accuracy'], 'field_macro_f1': pdt['macro_f1'],
             'field_per_class_accuracy': pdt['per_class_accuracy'],
+            **({'indian_crops_test_accuracy': ind['accuracy'], 'indian_crops_macro_f1': ind['macro_f1'],
+                'indian_crops_per_class_accuracy': ind['per_class_accuracy'],
+                'indian_crops_split_note': 'Rice, wheat, cotton and chilli datasets ship without a test split: 15% of photos per class held out, near-duplicates (dHash) kept on one side.'}
+               if ind else {}),
         },
-        'limitations': ('Trained on PlantVillage lab photos plus about 7,000 PlantDoc field leaf crops. Field accuracy '
+        'limitations': ('Trained on PlantVillage lab photos, about 7,000 PlantDoc field leaf crops'
+                        + (' and Indian rice, wheat, cotton and chilli photos' if ind else '') + '. Field accuracy '
                         f"({pdt['accuracy']:.0%} on the PlantDoc test set) is lower than on lab photos; a close photo of one "
-                        'leaf works best. Only the 38 listed crop/disease classes can be recognised.'),
+                        f'leaf works best. Only the {len(DISEASE_CLASSES)} listed crop/disease classes can be recognised.'
+                        + (' Chilli classes come from a small set (about 100 photos each); chilli anthracnose and viral leaf curl are not covered.' if ind else '')),
         'training': {'epochs': ta['epochs'], 'best_epoch': ta['best_epoch'], 'steps_per_epoch': ta['steps'],
                      'augmentation': 'RandomResizedCrop, flips, TrivialAugmentWide, blur, RandomErasing; EMA weights'},
         'training_date': now,
@@ -627,6 +770,8 @@ def main():
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest='cmd', required=True)
     sub.add_parser('cache')
+    ad = sub.add_parser('add-indian')
+    ad.add_argument('--seed', type=int, default=42)
     t = sub.add_parser('train')
     t.add_argument('--arch', default='efficientnet_b0', choices=['efficientnet_b0', 'efficientnet_b2'])
     t.add_argument('--epochs', type=int, default=12)
@@ -638,6 +783,7 @@ def main():
     t.add_argument('--ema', type=float, default=0.999)
     t.add_argument('--field-frac', type=float, default=0.3)
     t.add_argument('--neg-frac', type=float, default=0.06)
+    t.add_argument('--in-frac', type=float, default=0.25, help='share of disease items from the Indian-crop datasets')
     t.add_argument('--target-accuracy', type=float, default=0.85)
     t.add_argument('--workers', type=int, default=8)
     t.add_argument('--seed', type=int, default=42)
@@ -655,6 +801,8 @@ def main():
     a = p.parse_args()
     if a.cmd == 'cache':
         build_cache(a)
+    elif a.cmd == 'add-indian':
+        add_indian_sources(a)
     elif a.cmd == 'train':
         train(a)
     elif a.cmd == 'baseline':

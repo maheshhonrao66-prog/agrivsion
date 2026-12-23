@@ -256,6 +256,103 @@ PATHOLOGY_KNOWLEDGE_BASE = {
         'symptoms': 'Vibrant green canopy, uniform leaf turgor, no observable chlorosis or pathogen lesions.',
         'organic_treatment': 'Maintain balanced micronutrient fertigation and preventative Trichoderma soil drench.',
         'chemical_treatment': 'None required. Continue standard vegetative fertigation protocol.'
+    },
+    # ---- v6: Indian field crops -------------------------------------------------------------
+    'Chilli___Cercospora_leaf_spot': {
+        'common_name': 'Chilli Cercospora Leaf Spot (Cercospora capsici)',
+        'symptoms': 'Round spots with a pale grey centre and dark brown margin ("frog-eye"); heavily spotted leaves yellow and drop.',
+        'organic_treatment': 'Pick and destroy spotted leaves, avoid overhead irrigation, keep wider spacing; neem oil 1500 ppm (3 ml/L) as a protectant.',
+        'chemical_treatment': 'Mancozeb 75% WP (2.5 g/L) or Chlorothalonil 75% WP (2 g/L); repeat after 10-15 days if spots keep spreading.'
+    },
+    'Chilli___healthy': {
+        'common_name': 'Healthy Chilli Foliage',
+        'symptoms': 'Uniform green leaves without spots, curling or mosaic.',
+        'organic_treatment': 'Continue balanced nutrition and scout weekly for thrips, mites and leaf curl.',
+        'chemical_treatment': 'None required.'
+    },
+    'Chilli___Mites_and_thrips_damage': {
+        'common_name': 'Chilli Leaf Curl from Mites / Thrips ("Murda" complex)',
+        'symptoms': 'Yellow mite: leaves curl downward, become narrow, thick and crinkled. Thrips: leaves curl upward with silvery streaks on the underside. Growth tips stop growing.',
+        'organic_treatment': 'Remove badly curled shoots, put up blue sticky traps (thrips), spray neem oil 1500 ppm (3 ml/L) or NSKE 5% at 10-day intervals.',
+        'chemical_treatment': 'Mites: Spiromesifen 22.9% SC (1 ml/L) or wettable sulphur 80% WP (3 g/L). Thrips: Fipronil 5% SC (1.5-2 ml/L) or Spinetoram 11.7% SC (0.9 ml/L). Rotate products.'
+    },
+    'Chilli___Nutrient_deficiency': {
+        'common_name': 'Chilli Nutrient Deficiency',
+        'symptoms': 'General yellowing of older leaves (nitrogen), yellow between green veins (magnesium / iron / zinc), or small pale new leaves; no spots or insects.',
+        'organic_treatment': 'Get a soil test; add well-rotted FYM or vermicompost and keep soil moisture even.',
+        'chemical_treatment': 'Foliar NPK 19:19:19 (5 g/L); for yellowing between veins on older leaves magnesium sulphate (10 g/L); a micronutrient mixture (Zn, Fe, B) as per label.'
+    },
+    'Chilli___Powdery_mildew': {
+        'common_name': 'Chilli Powdery Mildew (Leveillula taurica)',
+        'symptoms': 'White powdery growth on the lower leaf surface with yellow patches on the upper side; affected leaves drop early.',
+        'organic_treatment': 'Wettable sulphur 80% WP (2.5 g/L) or neem oil 1500 ppm (3 ml/L); avoid dense planting.',
+        'chemical_treatment': 'Hexaconazole 5% SC (2 ml/L) or Azoxystrobin 23% SC (1 ml/L) at first symptoms; repeat after 15 days if spreading.'
+    },
+    'Cotton___Alternaria_leaf_spot': {
+        'common_name': 'Cotton Alternaria Leaf Spot (Alternaria macrospora)',
+        'symptoms': 'Small brown spots that grow into irregular lesions with concentric rings, often on older lower leaves; severe cases cause leaf drop.',
+        'organic_treatment': 'Remove crop debris, avoid potassium deficiency (apply recommended K), and avoid dense canopy.',
+        'chemical_treatment': 'Mancozeb 75% WP (2.5 g/L) or Propiconazole 25% EC (1 ml/L) at first symptoms; repeat after 15 days if needed.'
+    },
+    'Cotton___Bacterial_blight': {
+        'common_name': 'Cotton Bacterial Blight / Angular Leaf Spot (Xanthomonas citri pv. malvacearum)',
+        'symptoms': 'Angular, water-soaked spots bounded by veins that turn brown-black; vein blight and black streaks on stems ("black arm").',
+        'organic_treatment': 'Sow acid-delinted, disease-free seed of tolerant varieties; remove and burn infected plant debris; avoid overhead irrigation.',
+        'chemical_treatment': 'Copper oxychloride 50% WP (2.5-3 g/L) at first symptoms, repeat after 15 days. (Streptomycin/tetracycline sprays are no longer permitted for crops in India.)'
+    },
+    'Cotton___Fusarium_wilt': {
+        'common_name': 'Cotton Fusarium Wilt (Fusarium oxysporum f. sp. vasinfectum)',
+        'symptoms': 'Yellowing and wilting starting from lower leaves, plants stunted; cut stem shows brown streaks in the inner wood.',
+        'organic_treatment': 'Soil-borne: grow resistant varieties, rotate with cereals for 2-3 years, apply Trichoderma viride (2.5 kg/ha mixed with 50 kg FYM) before sowing; uproot and destroy wilted plants.',
+        'chemical_treatment': 'No spray cures it. Seed treatment with Carbendazim 50% WP (2 g/kg seed); spot drench Carbendazim 50% WP (1 g/L) around plants next to affected ones.'
+    },
+    'Cotton___Verticillium_wilt': {
+        'common_name': 'Cotton Verticillium Wilt (Verticillium dahliae)',
+        'symptoms': 'Yellow patches between veins ("tiger stripe") that turn brown, leaf drop; light-brown discolouration inside the stem; worse in cool weather.',
+        'organic_treatment': 'Soil-borne: rotate with non-host cereals, use tolerant varieties, avoid excess nitrogen and over-irrigation, destroy infected stalks after harvest.',
+        'chemical_treatment': 'No spray cures it. Carbendazim 50% WP seed treatment (2 g/kg seed) reduces early infection; focus on rotation and resistant varieties.'
+    },
+    'Cotton___healthy': {
+        'common_name': 'Healthy Cotton Foliage',
+        'symptoms': 'Green, fully expanded leaves without spots, reddening, curling or wilting.',
+        'organic_treatment': 'Continue balanced NPK, scout weekly for sucking pests (jassids, whitefly) and pink bollworm.',
+        'chemical_treatment': 'None required.'
+    },
+    'Rice___Blast': {
+        'common_name': 'Rice Blast (Magnaporthe oryzae)',
+        'symptoms': 'Spindle (eye) shaped spots with grey-white centre and brown margin on leaves; neck blast turns the panicle neck black and grains stay empty.',
+        'organic_treatment': 'Avoid excess nitrogen (split doses), treat seed and spray Pseudomonas fluorescens (10 g/L); grow resistant varieties.',
+        'chemical_treatment': 'Tricyclazole 75% WP (0.6 g/L) or Isoprothiolane 40% EC (1.5 ml/L) or Azoxystrobin 23% SC (1 ml/L); spray at first leaf spots and again at panicle emergence.'
+    },
+    'Rice___Brown_spot': {
+        'common_name': 'Rice Brown Spot (Bipolaris oryzae)',
+        'symptoms': 'Oval brown spots with grey centre and yellow halo scattered over the leaf; common in nutrient-poor or water-stressed fields.',
+        'organic_treatment': 'Correct soil nutrition (especially potassium and silicon), use healthy seed; seed treatment with Trichoderma or Pseudomonas fluorescens (10 g/kg).',
+        'chemical_treatment': 'Mancozeb 75% WP (2.5 g/L) or Propiconazole 25% EC (1 ml/L); repeat after 15 days if spreading.'
+    },
+    'Rice___healthy': {
+        'common_name': 'Healthy Rice Foliage',
+        'symptoms': 'Green leaves without spots, streaks or drying tips.',
+        'organic_treatment': 'Keep balanced split nitrogen and good water management; scout for stem borer and planthoppers.',
+        'chemical_treatment': 'None required.'
+    },
+    'Wheat___Brown_rust': {
+        'common_name': 'Wheat Brown (Leaf) Rust (Puccinia triticina)',
+        'symptoms': 'Small round orange-brown pustules scattered (not in stripes) on the upper leaf surface; rub off as rusty powder.',
+        'organic_treatment': 'Grow rust-resistant varieties recommended for your zone, sow on time, avoid excess nitrogen.',
+        'chemical_treatment': 'Propiconazole 25% EC (1 ml/L) or Tebuconazole 25.9% EC (1 ml/L) at first pustules; repeat after 15 days if needed.'
+    },
+    'Wheat___Yellow_rust': {
+        'common_name': 'Wheat Yellow (Stripe) Rust (Puccinia striiformis)',
+        'symptoms': 'Yellow powdery pustules arranged in stripes along the veins; favoured by cool, humid weather (north India, Jan-Feb).',
+        'organic_treatment': 'Grow resistant varieties, sow on time, monitor fields closely during cool humid spells.',
+        'chemical_treatment': 'Propiconazole 25% EC (1 ml/L, about 200 ml in 200 L water per acre) at first stripes; repeat after 15 days if needed.'
+    },
+    'Wheat___healthy': {
+        'common_name': 'Healthy Wheat Foliage',
+        'symptoms': 'Green leaves without pustules, stripes or blotches.',
+        'organic_treatment': 'Continue timely irrigation and nitrogen top-dressing; scout for rust and aphids in cool weather.',
+        'chemical_treatment': 'None required.'
     }
 }
 
@@ -273,11 +370,13 @@ def load_image(image_bytes: bytes) -> Image.Image:
 def validate_foliage(image: Image.Image):
     """Cheap gate that rejects images with too little plant-coloured content."""
     width, height = image.size
-    if width < 80 or height < 80:
-        return False, 'Image resolution too low. Minimum 80x80 pixels required.'
+    # Area, not each side: rice/wheat leaves are often long thin strips (e.g. 594x72).
+    if min(width, height) < 32 or width * height < 80 * 80:
+        return False, 'Image resolution too low. Please use a larger, closer photo of the leaf.'
 
     img_np = np.asarray(image, dtype=np.float32)
-    if float(np.var(img_np)) < 28.0:
+    # Brightness variation: np.var over RGB together counted a plain coloured wall as 'varied'.
+    if float(np.var(np.asarray(image.convert('L'), dtype=np.float32))) < 28.0:
         return False, 'Image lacks contrast or is blank/monochrome.'
 
     r, g, b = img_np[:, :, 0], img_np[:, :, 1], img_np[:, :, 2]
@@ -285,7 +384,9 @@ def validate_foliage(image: Image.Image):
     hsv = np.asarray(image.convert('HSV'))
     hue, sat = hsv[:, :, 0], hsv[:, :, 1]
     plant_ratio = float(np.mean((hue >= 20) & (hue <= 125) & (sat > 30)))
-    if plant_ratio < 0.10 and foliage_ratio < 0.06:
+    # Low on purpose: a thin rice/wheat leaf against the sky covers only ~4% of the frame.
+    # Unclear photos that pass are still stopped by the model's confidence threshold.
+    if plant_ratio < 0.03 and foliage_ratio < 0.06:
         return False, 'Very little plant foliage detected. Please upload a close-up photo of a single affected leaf.'
     return True, 'Foliage detected'
 

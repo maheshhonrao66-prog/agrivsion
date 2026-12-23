@@ -39,6 +39,24 @@ DISEASE_CLASSES = [
     'Tomato___Tomato_Yellow_Leaf_Curl_Virus',
     'Tomato___Tomato_mosaic_virus',
     'Tomato___healthy',
+    # v6: Indian field crops (appended so the first 38 indices keep their meaning).
+    # Names match the backend knowledge base keys where one exists (Rice___Blast, Cotton___Bacterial_blight).
+    'Chilli___Cercospora_leaf_spot',
+    'Chilli___healthy',
+    'Chilli___Mites_and_thrips_damage',
+    'Chilli___Nutrient_deficiency',
+    'Chilli___Powdery_mildew',
+    'Cotton___Alternaria_leaf_spot',
+    'Cotton___Bacterial_blight',
+    'Cotton___Fusarium_wilt',
+    'Cotton___Verticillium_wilt',
+    'Cotton___healthy',
+    'Rice___Blast',
+    'Rice___Brown_spot',
+    'Rice___healthy',
+    'Wheat___Brown_rust',
+    'Wheat___Yellow_rust',
+    'Wheat___healthy',
 ]
 
 # Raw PlantVillage folder names that differ from the canonical names above.

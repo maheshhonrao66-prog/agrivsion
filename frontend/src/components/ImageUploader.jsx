@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { Camera, Upload, RefreshCw, X, CheckCircle2, AlertCircle, Image as ImageIcon } from 'lucide-react';
+import PhotoCropper from './PhotoCropper';
 
 /**
  * ImageUploader - Enterprise Crop Visual Diagnostic Uploader
@@ -10,7 +11,10 @@ export default function ImageUploader({
   previewUrl,
   onFileSelect,
   onReset,
-  supportedCrops = ['Tomato', 'Potato', 'Wheat', 'Rice (Paddy)', 'Cotton', 'Soybean', 'Maize', 'Sugarcane'],
+  supportedCrops = ['Tomato', 'Potato', 'Rice (Paddy)', 'Wheat', 'Cotton', 'Chilli', 'Maize', 'Bell pepper', 'Grape', 'Apple'],
+  // Show the crop step after a photo is chosen (off for whole-field photos such as weed cover).
+  enableCrop = true,
+  cropHint = 'leaf',
   className = '',
   disabled = false,
 }) {
@@ -19,6 +23,7 @@ export default function ImageUploader({
   const [isDragging, setIsDragging] = useState(false);
   const [fileDetails, setFileDetails] = useState(null);
   const [uploadError, setUploadError] = useState('');
+  const [pendingFile, setPendingFile] = useState(null);
 
   // Sync internal file details with parent selectedFile
   useEffect(() => {
@@ -46,7 +51,8 @@ export default function ImageUploader({
       return;
     }
 
-    if (file.size > 10 * 1024 * 1024) {
+    // With the crop step the photo is downscaled before upload, so large camera files are fine.
+    if (!enableCrop && file.size > 10 * 1024 * 1024) {
       setUploadError('File exceeds 10MB limit. Please compress or select a smaller image.');
       return;
     }
@@ -57,6 +63,16 @@ export default function ImageUploader({
     }
 
     setUploadError('');
+    if (enableCrop) {
+      setPendingFile(file);
+      return;
+    }
+    acceptFile(file);
+  };
+
+  const acceptFile = (file) => {
+    const extension = file.name.split('.').pop()?.toLowerCase();
+    setPendingFile(null);
     setFileDetails({
       name: file.name,
       sizeKb: Math.round(file.size / 1024),
@@ -128,7 +144,14 @@ export default function ImageUploader({
         </div>
       )}
 
-      {!previewUrl ? (
+      {pendingFile ? (
+        <PhotoCropper
+          file={pendingFile}
+          hint={cropHint}
+          onDone={acceptFile}
+          onCancel={() => setPendingFile(null)}
+        />
+      ) : !previewUrl ? (
         <div
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}

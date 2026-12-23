@@ -249,13 +249,24 @@ class TestDiseaseDetector:
         assert hasattr(disease_detector_service, 'model')
         assert os.path.exists(disease_detector_service.meta_path)
 
-    def test_leaf_disease_detection(self):
-        leaf_bytes = create_test_leaf_image(color=(34, 139, 34), with_lesion=True)
-        res = disease_detector_service.detect(leaf_bytes)
+    @pytest.mark.parametrize('fixture, expected', [
+        ('plantvillage_tomato_early_blight.jpg', 'Tomato___Early_blight'),  # PlantVillage test split, CC BY-SA 4.0
+        ('leafscanai_rice_blast.jpg', 'Rice___Blast'),  # LeafScanAI held-out photo, CC BY 4.0
+    ])
+    def test_leaf_disease_detection(self, fixture, expected):
+        # A real leaf photo: a drawn green square with a brown dot is not a leaf, and the
+        # fine-tuned model rightly declines to diagnose it (v4 called it apple scab at 84%).
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', fixture)
+        with open(path, 'rb') as f:
+            res = disease_detector_service.detect(f.read())
         assert res['status'] == 'ANALYSIS_COMPLETE'
         assert res['is_valid_leaf'] is True
-        assert 'detected_disease' in res
+        assert res['detected_disease'] == expected
         assert res['confidence'] > 0.5
+
+    def test_synthetic_drawing_not_confidently_diagnosed(self):
+        res = disease_detector_service.detect(create_test_leaf_image(color=(34, 139, 34), with_lesion=True))
+        assert res['status'] in ('LOW_CONFIDENCE', 'UNSUPPORTED_INPUT')
 
     def test_non_leaf_image_rejection(self):
         non_leaf_bytes = create_non_leaf_image()

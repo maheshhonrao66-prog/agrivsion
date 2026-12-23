@@ -119,6 +119,7 @@ export default function UniversalCropScan() {
       {/* Image Upload / Capture Panel */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-4">
         <ImageUploader
+          cropHint="leaf or insect"
           selectedFile={selectedFile}
           previewUrl={previewUrl}
           disabled={mutation.isPending}

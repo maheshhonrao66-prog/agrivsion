@@ -58,6 +58,8 @@ export default function WeedDetection() {
 
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-4">
         <ImageUploader
+          enableCrop={false}
+          supportedCrops={null}
           selectedFile={selectedFile}
           previewUrl={previewUrl}
           disabled={mutation.isPending}

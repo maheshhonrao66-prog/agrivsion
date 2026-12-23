@@ -310,7 +310,8 @@ class PestDetectorService:
             return {'status': 'UNSUPPORTED_INPUT', 'error': f'Could not read image: {e}'}
         if min(image.size) < 80:
             return {'status': 'UNSUPPORTED_INPUT', 'error': 'Image resolution too low. Minimum 80x80 pixels required.'}
-        if float(np.var(np.asarray(image, dtype=np.float32))) < 28.0:
+        # Brightness variation: np.var over RGB together counted a plain coloured wall as 'varied'.
+        if float(np.var(np.asarray(image.convert('L'), dtype=np.float32))) < 28.0:
             return {'status': 'UNSUPPORTED_INPUT', 'error': 'Image is blank or has almost no contrast.'}
 
         probs, similarity = self._infer(image)

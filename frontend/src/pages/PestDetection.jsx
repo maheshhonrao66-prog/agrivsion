@@ -134,6 +134,8 @@ export default function PestDetection() {
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6 space-y-4">
           {errorMsg && <ErrorAlert message={errorMsg} onRetry={() => setErrorMsg('')} />}
           <ImageUploader
+            cropHint="insect"
+            supportedCrops={null}
             selectedFile={selectedFile}
             previewUrl={previewUrl}
             disabled={mutation.isPending}
