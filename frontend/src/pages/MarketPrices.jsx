@@ -105,6 +105,7 @@ export default function MarketPrices() {
         forecastPrice: item.projected_price,
         lowerBound: item.lower_bound,
         upperBound: item.upper_bound,
+        range: [item.lower_bound, item.upper_bound],
       });
     });
   }
@@ -138,7 +139,7 @@ export default function MarketPrices() {
               </span>
               <TechOnly>
                 <span className="text-slate-300">•</span>
-                <span className="text-xs text-slate-500 font-mono">Agmarknet (data.gov.in) · OLS trend</span>
+                <span className="text-xs text-slate-500 font-mono">Agmarknet (data.gov.in) · backtested range</span>
               </TechOnly>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">
@@ -240,12 +241,19 @@ export default function MarketPrices() {
               Marketing Strategy for {commodity}
             </span>
             <span className="font-semibold">
-              {isTrendBullish ? '📈 Prices Projecting Upward' : isTrendBearish ? '📉 Prices Easing' : '➡️ Stable Price Band'}
+              {isTrendBullish ? '📈 Prices Projecting Upward' : isTrendBearish ? '📉 Prices Easing' : '➡️ Likely Price Range'}
             </span>
           </div>
           <p className="mt-1 leading-relaxed text-slate-700">
             {forecast?.available !== true
               ? (forecast?.error || 'No market history is available for this commodity.')
+              : forecast?.likely_range_inr_per_quintal
+              ? `Best estimate for the next 14 days is today's price, ₹${Number(forecast.current_price_inr_per_quintal).toLocaleString('en-IN')}/qtl. `
+                + `By ${forecast.likely_range_date} the price will most likely be between ₹${Number(forecast.likely_range_inr_per_quintal[0]).toLocaleString('en-IN')} `
+                + `and ₹${Number(forecast.likely_range_inr_per_quintal[1]).toLocaleString('en-IN')}/qtl.`
+                + (forecast.recent_14d_change_pct != null
+                  ? ` Over the last 14 days it moved ${forecast.recent_14d_change_pct > 0 ? '+' : ''}${forecast.recent_14d_change_pct}% (past moves do not reliably continue).`
+                  : '')
               : isTrendBullish
               ? `Recent prices for ${commodity} show a rising trend. If you can store the produce safely, staggering sales may help - but check local mandi rates before deciding.`
               : isTrendBearish
@@ -358,10 +366,12 @@ export default function MarketPrices() {
                 <YAxis tick={{ fontSize: 10, fill: '#64748b' }} allowDecimals={false}
                   domain={[(min) => Math.max(0, Math.floor((min - 100) / 100) * 100), (max) => Math.ceil((max + 100) / 100) * 100]} />
                 <Tooltip
-                  formatter={(value, name) => [`₹${value}/qtl`, name === 'observedPrice' ? 'Observed Rate' : 'Projected Rate']}
+                  formatter={(value, name) => (name === 'range'
+                    ? [`₹${value[0]} – ₹${value[1]}/qtl`, 'Likely range']
+                    : [`₹${value}/qtl`, name === 'observedPrice' ? 'Observed Rate' : 'Expected Rate'])}
                   contentStyle={{ backgroundColor: '#ffffff', borderRadius: '8px', borderColor: '#e2e8f0', fontSize: '11px' }}
                 />
-                <Area isAnimationActive={false} type="monotone" dataKey="upperBound" stroke="transparent" fill="#e0f2fe" fillOpacity={0.4} name="Upper Range" />
+                <Area isAnimationActive={false} type="monotone" dataKey="range" stroke="transparent" fill="#bae6fd" fillOpacity={0.5} name="range" />
                 <Line isAnimationActive={false} type="monotone" dataKey="observedPrice" stroke="#16a34a" strokeWidth={2.5} dot={{ r: 2 }} name="observedPrice" />
                 <Line isAnimationActive={false} type="monotone" dataKey="forecastPrice" stroke="#0284c7" strokeWidth={2.5} strokeDasharray="4 4" dot={false} name="forecastPrice" />
               </ComposedChart>
@@ -377,8 +387,8 @@ export default function MarketPrices() {
       {/* Model & Data Provenance Panel */}
       <DataSourcePanel
         title="How this price outlook is calculated"
-        modelName="Linear price trend"
-        algorithm={forecast?.model_metrics?.algorithm || 'OLS linear trend on daily median modal price, 95% prediction band'}
+        modelName="Today's price with a backtested likely range"
+        algorithm={forecast?.model_metrics?.algorithm || 'Latest daily median price with an empirical ~95% range'}
         datasetSource="Agmarknet daily mandi prices via data.gov.in (requires DATA_GOV_IN_API_KEY on the server)"
       />
     </div>

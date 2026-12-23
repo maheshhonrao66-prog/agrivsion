@@ -88,7 +88,8 @@ class ProfitOutlookService {
     }
 
     // Price path in INR/kg: today = latest daily median, then the 14-day projection.
-    const residSd = Number(forecast.model_metrics?.residual_sd_inr) || 0;
+    // Today's spread: one day's typical price move (older ML versions sent residual_sd_inr).
+    const residSd = Number(forecast.model_metrics?.price_sd_1day_inr ?? forecast.model_metrics?.residual_sd_inr) || 0;
     const days = [{
       day: 0,
       date: forecast.last_observation_date,

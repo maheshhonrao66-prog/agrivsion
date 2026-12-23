@@ -321,3 +321,41 @@ class TestWeedDetector:
 if __name__ == '__main__':
     pytest.main(['-v', __file__])
 
+
+
+# ---------------------------------------------------------------------------
+# Market price outlook (backtested random-walk range)
+# ---------------------------------------------------------------------------
+from app.services.market_forecaster import market_forecaster_service
+
+
+def _obs(prices, start=datetime.date(2026, 11, 1)):
+    return [{'date': (start + datetime.timedelta(days=i)).isoformat(), 'price': p} for i, p in enumerate(prices)]
+
+
+def test_market_outlook_refuses_short_history():
+    res = market_forecaster_service.forecast('Onion', _obs([2000] * 5))
+    assert res['available'] is False and res['status'] == 'INSUFFICIENT_DATA'
+
+
+def test_market_outlook_centres_on_latest_price_with_widening_range():
+    prices = [2000, 2050, 1980, 2100, 2040, 2120, 2080, 2150, 2110, 2200]
+    res = market_forecaster_service.forecast('onion', _obs(prices))
+    assert res['available'] is True
+    traj = res['forecast_trajectory']
+    assert len(traj) == 14
+    assert all(t['projected_price'] == 2200 for t in traj)
+    widths = [t['upper_bound'] - t['lower_bound'] for t in traj]
+    assert all(b > a for a, b in zip(widths, widths[1:]))
+    assert traj[0]['lower_bound'] < 2200 < traj[0]['upper_bound']
+    # no direction claim, even after a steady rise
+    assert 'rising' not in res['trend_direction'].lower() and 'falling' not in res['trend_direction'].lower()
+    assert res['recent_14d_change_pct'] is None  # history shorter than 14 days
+    assert res['model_metrics']['price_sd_1day_inr'] > 0
+
+
+def test_market_outlook_flat_prices_still_have_a_range():
+    res = market_forecaster_service.forecast('Wheat', _obs([2425] * 20))
+    t = res['forecast_trajectory'][-1]
+    assert t['lower_bound'] < 2425 < t['upper_bound']
+    assert res['recent_14d_change_pct'] == 0.0
