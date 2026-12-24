@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { 
   HeartPulse, ShieldCheck, CheckCircle2, AlertTriangle, 
@@ -8,6 +8,7 @@ import { useFarm } from '../context/FarmContext';
 import { useLanguage } from '../context/LanguageContext';
 import { aiService } from '../services/api';
 import ImageUploader from '../components/ImageUploader';
+import CropPicker, { matchModelCrop } from '../components/CropPicker';
 import AnalysisProgress from '../components/AnalysisProgress';
 import ConfidenceIndicator from '../components/ConfidenceIndicator';
 import StatusBadge from '../components/StatusBadge';
@@ -26,6 +27,12 @@ export default function DiseaseDetection() {
   const [errorMsg, setErrorMsg] = useState('');
 
   const [lowConfidence, setLowConfidence] = useState(null);
+  // Defaults to the farm's current crop when the model knows it; the farmer can change it.
+  const [crop, setCrop] = useState(() => matchModelCrop(farmContext?.activeCrop?.cropName) || 'any');
+  useEffect(() => {
+    const m = matchModelCrop(farmContext?.activeCrop?.cropName);
+    if (m) setCrop(m);
+  }, [farmContext?.activeCrop?.cropName]);
 
   const mutation = useMutation({
     mutationFn: (formData) => aiService.scanDisease(formData),
@@ -56,6 +63,7 @@ export default function DiseaseDetection() {
     const formData = new FormData();
     formData.append('image', selectedFile);
     formData.append('farm_id', selectedFarmId || '');
+    formData.append('crop_name', crop || 'any');
     if (farmContext?.activeCrop) {
       formData.append('crop_cycle_id', farmContext.activeCrop.id);
     }
@@ -97,14 +105,14 @@ export default function DiseaseDetection() {
               </span>
               <TechOnly>
                 <span className="text-slate-300">•</span>
-                <span className="text-xs text-slate-500 font-mono">EfficientNet-B0 leaf classifier · PlantVillage, 38 classes</span>
+                <span className="text-xs text-slate-500 font-mono">EfficientNet leaf classifier · 54 classes, 18 crops · lab + field photos</span>
               </TechOnly>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">
               Leaf Disease Check
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Take a clear close-up photo of one leaf. Works for apple, cherry, corn, grape, orange, peach, pepper, potato, squash, strawberry and tomato. Best with a single leaf against a plain background.
+              Take a clear close-up photo of one leaf and choose its crop. Works for tomato, potato, rice, wheat, cotton, chilli, maize, bell pepper, grape, apple, soybean, orange, peach, cherry, strawberry and squash.
             </p>
           </div>
         </div>
@@ -125,7 +133,10 @@ export default function DiseaseDetection() {
             setErrorMsg('');
           }}
           onReset={handleReset}
+          supportedCrops={null}
         />
+
+        <CropPicker value={crop} onChange={(c) => { setCrop(c); setResult(null); setLowConfidence(null); }} disabled={mutation.isPending} />
 
         {selectedFile && !result && !mutation.isPending && (
           <div className="pt-2 flex justify-end">
@@ -160,6 +171,9 @@ export default function DiseaseDetection() {
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
             <span>{lowConfidence.message}</span>
           </div>
+          {lowConfidence.crop_hint?.note && (
+            <div className="text-xs text-amber-900">{lowConfidence.crop_hint.note}</div>
+          )}
           <div className="text-[10px] font-bold uppercase tracking-wider text-amber-800">Closest matches (not a diagnosis)</div>
           <ul className="space-y-1.5">
             {lowConfidence.top_candidates.map((c) => (
@@ -205,6 +219,13 @@ export default function DiseaseDetection() {
                 />
               </div>}
             </div>
+
+            {scanData.crop_hint?.note && (
+              <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                <span>{scanData.crop_hint.note}</span>
+              </div>
+            )}
 
             {/* Specimen Preview and Diagnostics Metrics */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
@@ -293,10 +314,14 @@ export default function DiseaseDetection() {
           {/* Model Provenance */}
           <DataSourcePanel
             title="Model and limits"
-            modelName={ev.modelArchitecture || 'EfficientNet-B0 classifier'}
+            modelName={ev.modelArchitecture || 'EfficientNet classifier'}
             version={ev.modelVersion}
-            datasetSource="PlantVillage leaf images (38 classes, lab conditions)"
-            metrics={ev.modelTestAccuracy != null ? { 'test accuracy (PlantVillage split)': ev.modelTestAccuracy } : undefined}
+            datasetSource="PlantVillage lab photos, PlantDoc and other field photos, Indian crop datasets (54 classes)"
+            metrics={ev.modelTestAccuracy != null ? {
+              'test accuracy (PlantVillage lab photos)': ev.modelTestAccuracy,
+              ...(ev.fieldTestAccuracy != null ? { 'field photos, all crops': ev.fieldTestAccuracy } : {}),
+              ...(ev.fieldTestAccuracyCropKnown != null ? { 'field photos, crop chosen': ev.fieldTestAccuracyCropKnown } : {}),
+            } : undefined}
             inputsUsed={ev.limitations ? { Limitations: Array.isArray(ev.limitations) ? ev.limitations.join(' ') : ev.limitations } : undefined}
           />
         </div>

@@ -365,6 +365,19 @@ async function main() {
     else assert(['low_confidence', 'unsupported_input'].includes(r.data.status), r.data.status);
   });
 
+  await test('disease scan with a chosen crop answers only within that crop', async () => {
+    const form = imageForm(leaf, { farm_id: farmId, crop_name: 'Tomato' });
+    const r = await api.post('/api/ai/disease-scan', form, { headers: { ...form.getHeaders(), ...auth(token).headers } });
+    expectStatus(r, [200, 422]);
+    if (r.status === 200) {
+      assert(r.data.detected_disease.startsWith('Tomato___'), r.data.detected_disease);
+      assert(r.data.crop_hint?.applied === true, 'crop hint applied');
+      assert(r.data.top_candidates.every((c) => c.class_name.startsWith('Tomato___')), 'candidates within tomato');
+    } else if (r.data.status === 'low_confidence') {
+      assert(r.data.crop_hint?.applied === true, 'crop hint applied');
+    }
+  });
+
   await test('upload that is not an image is rejected by content', async () => {
     const form = new FormData();
     form.append('image', Buffer.from('<html><script>alert(1)</script></html>'), { filename: 'x.jpg', contentType: 'image/jpeg' });

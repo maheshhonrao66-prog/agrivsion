@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { 
   Camera, ShieldCheck, CheckCircle2, AlertTriangle, 
@@ -10,6 +10,7 @@ import { useFarm } from '../context/FarmContext';
 import { useLanguage } from '../context/LanguageContext';
 import { aiService } from '../services/api';
 import ImageUploader from '../components/ImageUploader';
+import CropPicker, { matchModelCrop } from '../components/CropPicker';
 import AnalysisProgress from '../components/AnalysisProgress';
 import ConfidenceIndicator from '../components/ConfidenceIndicator';
 import StatusBadge from '../components/StatusBadge';
@@ -27,6 +28,11 @@ export default function UniversalCropScan() {
   const [previewUrl, setPreviewUrl] = useState('');
   const [result, setResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [crop, setCrop] = useState(() => matchModelCrop(farmContext?.activeCrop?.cropName) || 'any');
+  useEffect(() => {
+    const m = matchModelCrop(farmContext?.activeCrop?.cropName);
+    if (m) setCrop(m);
+  }, [farmContext?.activeCrop?.cropName]);
 
   const mutation = useMutation({
     mutationFn: (formData) => aiService.universalScan(formData),
@@ -48,6 +54,7 @@ export default function UniversalCropScan() {
     const formData = new FormData();
     formData.append('image', selectedFile);
     formData.append('farm_id', selectedFarmId || '');
+    formData.append('crop_name', crop || 'any');
     if (farmContext?.activeCrop) {
       formData.append('crop_cycle_id', farmContext.activeCrop.id);
     }
@@ -130,7 +137,10 @@ export default function UniversalCropScan() {
             setErrorMsg('');
           }}
           onReset={handleReset}
+          supportedCrops={null}
         />
+
+        <CropPicker value={crop} onChange={(c) => { setCrop(c); setResult(null); }} disabled={mutation.isPending} />
 
         {selectedFile && !result && !mutation.isPending && (
           <div className="pt-2 flex justify-end">
@@ -278,6 +288,9 @@ export default function UniversalCropScan() {
                     <p className="text-xs text-slate-600 font-medium">
                       {subAnalyses.disease?.message}
                     </p>
+                    {subAnalyses.disease?.data?.crop_hint?.note && (
+                      <p className="text-[11px] text-amber-800">{subAnalyses.disease.data.crop_hint.note}</p>
+                    )}
                     <div className="text-[10px] text-slate-400 font-mono">
                       Timestamp: {new Date(subAnalyses.disease?.timestamp || Date.now()).toLocaleTimeString()}
                     </div>

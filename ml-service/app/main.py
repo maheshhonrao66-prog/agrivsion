@@ -9,8 +9,9 @@ variable is configured there. Set it in production so the service is not an open
 import hmac
 import json
 import os
+from typing import Optional
 
-from fastapi import FastAPI, File, Request, UploadFile
+from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -130,12 +131,12 @@ def advise_fertilizer(req: FertilizerAdviseRequest):
 
 
 @app.post("/api/v1/disease/detect")
-async def detect_disease(file: UploadFile = File(...)):
+async def detect_disease(file: UploadFile = File(...), crop: Optional[str] = Form(None, max_length=60)):
     try:
         data = await read_upload(file)
     except ValueError:
         return too_large()
-    return disease_detector_service.detect(data)
+    return disease_detector_service.detect(data, crop=crop)
 
 
 @app.post("/api/v1/pest/detect")

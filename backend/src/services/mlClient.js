@@ -36,10 +36,13 @@ async function postJson(path, payload) {
   }
 }
 
-async function postImage(path, file) {
+async function postImage(path, file, fields = {}) {
   try {
     const form = new FormData();
     form.append('file', file.buffer, { filename: file.originalname || 'image', contentType: file.mimetype });
+    for (const [k, v] of Object.entries(fields)) {
+      if (v !== undefined && v !== null && String(v).trim() !== '') form.append(k, String(v).trim().slice(0, 60));
+    }
     const res = await axios.post(`${config.mlServiceUrl}${path}`, form, {
       headers: headers(form.getHeaders()),
       timeout: config.mlTimeouts.image,

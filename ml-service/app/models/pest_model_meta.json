@@ -1,6 +1,6 @@
 {
   "model_name": "AgriVision Insect Pest Classifier",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "trained": true,
   "status": "available",
   "architecture": "EfficientNet-B0 (ImageNet-pretrained, fully fine-tuned multi-task, shared with the disease model) + mlp head, temperature-scaled softmax",
@@ -117,9 +117,9 @@
     224,
     224
   ],
-  "softmax_temperature": 0.774,
-  "answer_threshold": 0.48,
-  "ood_similarity_threshold": 0.269,
+  "softmax_temperature": 0.7849,
+  "answer_threshold": 0.29,
+  "ood_similarity_threshold": 0.271,
   "centroids_file": "pest_centroids.pt",
   "answer_threshold_note": "Group confidence needed to give an identification; chosen on the IP102 validation split so that answered predictions reach 90% group accuracy.",
   "dataset": {
@@ -133,23 +133,23 @@
   },
   "evaluation_metrics": {
     "split": "official IP102 test split + PlantVillage test leaves (not used for training, calibration or threshold)",
-    "species_top1_accuracy": 0.6945,
-    "species_top3_accuracy": 0.8627,
-    "species_macro_f1": 0.6167,
-    "group_top1_accuracy": 0.8334,
-    "answer_threshold": 0.48,
-    "coverage_at_threshold": 0.8941,
-    "group_accuracy_when_answered": 0.8933,
-    "insect_photos_wrongly_called_no_insect": 0.0026,
-    "leaf_photos_correctly_called_no_insect": 1.0,
+    "species_top1_accuracy": 0.689,
+    "species_top3_accuracy": 0.8566,
+    "species_macro_f1": 0.607,
+    "group_top1_accuracy": 0.8307,
+    "answer_threshold": 0.29,
+    "coverage_at_threshold": 0.9649,
+    "group_accuracy_when_answered": 0.8532,
+    "insect_photos_wrongly_called_no_insect": 0.0019,
+    "leaf_photos_correctly_called_no_insect": 0.999,
     "insect_test_images": 22619,
     "leaf_test_images": 1000,
-    "ood_similarity_threshold": 0.269,
-    "insect_photos_declined_as_unfamiliar": 0.023,
-    "leaf_photos_declined_as_unfamiliar": 0.015
+    "ood_similarity_threshold": 0.271,
+    "insect_photos_declined_as_unfamiliar": 0.02,
+    "leaf_photos_declined_as_unfamiliar": 0.026
   },
   "limitations": "Identifies 102 insect species photographed mostly in East Asian crops (rice, maize, wheat, beet, alfalfa, grape, citrus, mango); Indian pests outside these classes (e.g. pink bollworm, fall armyworm, whitefly on cotton) may be mis-grouped. Works best on a clear close-up of one insect. Species-level names are less reliable than the management group. It cannot count insects or measure infestation level.",
-  "training_date": "2026-12-23T06:03:04Z",
+  "training_date": "2026-12-24T02:51:53Z",
   "backbone_arch": "efficientnet_b0",
   "feature_dim": 1280
 }

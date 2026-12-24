@@ -185,17 +185,23 @@ class AiOrchestrator {
   }
 
   // ---------------------------------------------------------------- disease
-  async detectDisease({ farmId, userId, cropCycleId, imageFile, persist = true }) {
+  async detectDisease({ farmId, userId, cropCycleId, imageFile, cropName, cycleCropName, persist = true }) {
     if (!imageFile) {
       return { status: 'insufficient_data', operationalState: 'INSUFFICIENT_DATA', message: 'A clear leaf image is required.' };
     }
-    const mlResult = await ml.postImage('/api/v1/disease/detect', imageFile);
+    // The crop the farmer chose for this photo (or the crop of the cycle the scan is filed under).
+    // Restricting the answer to that crop's diseases removes most field-photo mistakes.
+    // 'any' means the farmer is not sure of the crop: let the model consider every crop.
+    const chosen = typeof cropName === 'string' ? cropName.trim() : '';
+    const crop = chosen ? (chosen.toLowerCase() === 'any' ? undefined : chosen) : (cycleCropName || undefined);
+    const mlResult = await ml.postImage('/api/v1/disease/detect', imageFile, { crop });
     if (mlResult.status !== 'ANALYSIS_COMPLETE') {
       const out = failure(mlResult, 'Disease analysis is not available for this image.');
       if (mlResult.status === 'LOW_CONFIDENCE') {
         out.confidence = mlResult.confidence;
         out.top_candidates = mlResult.top_candidates;
         out.is_valid_leaf = true;
+        out.crop_hint = mlResult.crop_hint || null;
       } else if (mlResult.status === 'UNSUPPORTED_INPUT') {
         out.is_valid_leaf = false;
         out.imageValidation = mlResult.imageValidation;
@@ -220,12 +226,16 @@ class AiOrchestrator {
       chemical_treatments: kb?.chemical_treatments || mlResult.chemical_treatments || [],
       prevention: kb?.prevention || null,
       treatment_source: kb ? (kb.source || 'curated knowledge base') : (mlResult.is_healthy ? null : 'ML service pathology reference'),
+      crop_hint: mlResult.crop_hint || null,
     };
     const evidence = {
       module: 'disease_detection',
       modelVersion: mlResult.modelVersion,
       modelArchitecture: mlResult.modelArchitecture,
       modelTestAccuracy: mlResult.model_test_accuracy,
+      fieldTestAccuracy: mlResult.model_field_accuracy ?? null,
+      fieldTestAccuracyCropKnown: mlResult.model_field_accuracy_crop_known ?? null,
+      cropHint: mlResult.crop_hint || null,
       limitations: mlResult.model_limitations,
       confidenceScore: mlResult.confidence,
       severityEstimationMethod: mlResult.lesion_area_method,
@@ -563,10 +573,10 @@ class AiOrchestrator {
    * Pest identification runs on the same image when the pest model is installed.
    * The image is analysed once per model and persisted once.
    */
-  async universalCropScan({ farmId, userId, cropCycleId, imageFile }) {
+  async universalCropScan({ farmId, userId, cropCycleId, imageFile, cropName, cycleCropName }) {
     const timestamp = new Date().toISOString();
     const [disease, cover, pest] = await Promise.all([
-      this.detectDisease({ farmId, userId, cropCycleId, imageFile, persist: true }),
+      this.detectDisease({ farmId, userId, cropCycleId, imageFile, cropName, cycleCropName, persist: true }),
       this.detectWeed({ farmId, userId, cropCycleId, imageFile, persist: false }),
       this.detectPest({ farmId, userId, cropCycleId, imageFile, persist: false }),
     ]);

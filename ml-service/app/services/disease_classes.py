@@ -72,6 +72,44 @@ _ALIASES = {
 }
 
 
+def crop_of(class_name: str) -> str:
+    """'Pepper,_bell___healthy' -> 'Pepper,_bell' (the crop prefix of a class name)."""
+    return class_name.split('___', 1)[0]
+
+
+# Farmer-facing crop names (English, common Indian names, app crop list) -> class-name crop prefix.
+_CROP_NAMES = {
+    'apple': 'Apple', 'blueberry': 'Blueberry', 'cherry': 'Cherry',
+    'corn': 'Corn', 'maize': 'Corn', 'makka': 'Corn', 'makai': 'Corn', 'sweet corn': 'Corn',
+    'grape': 'Grape', 'grapes': 'Grape', 'orange': 'Orange', 'citrus': 'Orange', 'mosambi': 'Orange',
+    'peach': 'Peach', 'pepper': 'Pepper,_bell', 'bell pepper': 'Pepper,_bell', 'capsicum': 'Pepper,_bell',
+    'shimla mirch': 'Pepper,_bell', 'potato': 'Potato', 'aloo': 'Potato', 'raspberry': 'Raspberry',
+    'soybean': 'Soybean', 'soyabean': 'Soybean', 'soya': 'Soybean', 'squash': 'Squash', 'pumpkin': 'Squash',
+    'strawberry': 'Strawberry', 'tomato': 'Tomato', 'tamatar': 'Tomato',
+    'chilli': 'Chilli', 'chili': 'Chilli', 'green chilli': 'Chilli', 'red chilli': 'Chilli', 'mirchi': 'Chilli',
+    'cotton': 'Cotton', 'kapas': 'Cotton', 'rice': 'Rice', 'paddy': 'Rice', 'dhan': 'Rice',
+    'wheat': 'Wheat', 'gehun': 'Wheat', 'gahu': 'Wheat',
+}
+# Different crops whose names contain a model crop word.
+_OTHER_CROPS = {'black pepper', 'sweet potato', 'wild rice', 'buckwheat', 'tree cotton', 'silk cotton'}
+
+
+def resolve_crop(name):
+    """Maps a crop name typed or chosen by the farmer to the model's crop prefix, or None if the
+    model has no classes for that crop (e.g. onion)."""
+    if not name:
+        return None
+    key = ' '.join(str(name).lower().replace('_', ' ').split('(')[0].split())
+    if key in _CROP_NAMES:
+        return _CROP_NAMES[key]
+    if key in _OTHER_CROPS:
+        return None
+    for word in key.split():  # "Tomato (hybrid)", "Desi cotton", "Kharif paddy"
+        if word in _CROP_NAMES:
+            return _CROP_NAMES[word]
+    return None
+
+
 def normalize_plantvillage_label(raw: str):
     """Maps a raw PlantVillage label to a canonical class name, or None if unknown."""
     if raw is None:

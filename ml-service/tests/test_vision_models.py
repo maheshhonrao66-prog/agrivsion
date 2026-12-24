@@ -165,6 +165,18 @@ class TestFastAPIVisionEndpoints:
         assert "status" in data
         assert "confidence" in data
 
+    def test_disease_api_accepts_crop(self):
+        response = client.post(
+            "/api/v1/disease/detect",
+            files={"file": ("leaf.jpg", create_healthy_leaf(), "image/jpeg")},
+            data={"crop": "Tomato"},
+        )
+        assert response.status_code == 200
+        data = response.json()
+        if data["status"] in ("ANALYSIS_COMPLETE", "LOW_CONFIDENCE"):
+            assert data["crop_hint"]["applied"] is True
+            assert all(c["class_name"].startswith("Tomato___") for c in data["top_candidates"])
+
     def test_pest_api_endpoint(self):
         response = client.post(
             "/api/v1/pest/detect",

@@ -93,6 +93,7 @@ function imageHandler(kind, run) {
 
 const scanDisease = imageHandler('disease', (req) => aiOrchestrator.detectDisease({
   farmId: req.farm?.id, userId: req.user.id, cropCycleId: req.cropCycle?.id, imageFile: req.file,
+  cropName: req.body?.crop_name, cycleCropName: req.cropCycle?.crop_name,
 }));
 
 const scanPest = imageHandler('pest', (req) => aiOrchestrator.detectPest({
@@ -112,6 +113,7 @@ async function universalScan(req, res, next) {
     req.file.url = stored.url;
     const result = await aiOrchestrator.universalCropScan({
       farmId: req.farm?.id, userId: req.user.id, cropCycleId: req.cropCycle?.id, imageFile: req.file,
+      cropName: req.body?.crop_name, cycleCropName: req.cropCycle?.crop_name,
     });
     const code = HTTP_BY_STATUS[result.status] || 200;
     res.status(code).json({ success: code === 200, scan: result, ...result, imageUrl: stored.url });

@@ -17,7 +17,7 @@ import os
 import numpy as np
 from PIL import Image, ImageOps
 
-from app.services.disease_classes import DISEASE_CLASSES
+from app.services.disease_classes import DISEASE_CLASSES, crop_of, resolve_crop
 from app.services.vision_runtime import get_runtime, softmax
 
 # Inference runs on the exported ONNX graph (onnxruntime, ~50 MB). PyTorch is only imported
@@ -491,7 +491,34 @@ class DiseaseDetectorService:
             logits = self.model(self.transform(image).unsqueeze(0))
             return torch.softmax(logits / self.temperature, dim=-1).squeeze(0).numpy()
 
-    def detect(self, image_bytes: bytes):
+    def restrict_to_crop(self, probs: np.ndarray, crop):
+        """Renormalises the probabilities over the classes of the crop the farmer says this is.
+
+        On PlantDoc field photos about 40% of the model's mistakes name the wrong crop, so
+        knowing the crop removes most of them. Returns (probs, crop_info)."""
+        if not crop:
+            return probs, None
+        prefix = resolve_crop(crop)
+        if prefix is None:
+            return probs, {'requested': str(crop)[:60], 'applied': False,
+                           'note': 'This crop is not covered by the disease model, so all crops were considered.'}
+        mask = np.array([crop_of(c) == prefix for c in self.classes])
+        mass = float(probs[mask].sum())
+        out = np.where(mask, probs, 0.0)
+        out = (out / out.sum()).astype(np.float32) if out.sum() > 0 else probs
+        info = {'requested': str(crop)[:60], 'applied': True, 'crop': prefix.replace(',_', ' ').replace('_', ' '),
+                'model_probability_for_crop': round(mass, 4)}
+        crops = {}
+        for c, p in zip(self.classes, probs):
+            crops[crop_of(c)] = crops.get(crop_of(c), 0.0) + float(p)
+        likely, likely_p = max(crops.items(), key=lambda kv: kv[1])
+        if likely != prefix and mass < 0.15 and likely_p > 0.6:
+            info['looks_like'] = likely.replace(',_', ' ').replace('_', ' ')
+            info['note'] = (f'The photo looks more like a {info["looks_like"].lower()} leaf. '
+                            'If the crop chosen is wrong, scan again with the right crop.')
+        return out, info
+
+    def detect(self, image_bytes: bytes, crop=None):
         if not self.is_ready:
             return {'status': 'MODEL_UNAVAILABLE', 'error': self.load_error or 'Disease model not loaded.'}
 
@@ -506,7 +533,7 @@ class DiseaseDetectorService:
             return {'status': 'UNSUPPORTED_INPUT', 'is_valid_leaf': False, 'confidence': 0.0,
                     'error': msg, 'imageValidation': msg}
 
-        probs = self.probabilities(image)
+        probs, crop_info = self.restrict_to_crop(self.probabilities(image), crop)
 
         order = np.argsort(probs)[::-1][:3]
         top_candidates = [{
@@ -529,7 +556,10 @@ class DiseaseDetectorService:
             'modelVersion': self.meta.get('version', 'unknown'),
             'modelArchitecture': self.meta.get('architecture'),
             'model_test_accuracy': metrics.get('test_accuracy'),
+            'model_field_accuracy': metrics.get('field_test_accuracy'),
+            'model_field_accuracy_crop_known': metrics.get('field_test_accuracy_crop_known'),
             'model_limitations': self.meta.get('limitations'),
+            'crop_hint': crop_info,
         }
 
         if confidence < CONFIDENCE_THRESHOLD:
